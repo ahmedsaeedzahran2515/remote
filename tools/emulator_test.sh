@@ -13,6 +13,7 @@ adb shell am instrument -w -r "$pkg.debug.test/androidx.test.runner.AndroidJUnit
 grep -q '^OK (' "$out/instrumentation.txt"
 
 echo "== نسخة release"
+adb uninstall "$pkg" >/dev/null 2>&1 || true
 adb install -r "$(find "$apks/apk" -name '*.apk')"
 adb logcat -c
 adb shell am start -W -n "$pkg/.MainActivity"
@@ -40,13 +41,14 @@ find_tag() {
   dump > "$out/missing_$tag.xml"
   return 1
 }
+# && ضرورية: داخل شرط يتعطل set -e، فخطوة فاشلة في النص كانت ستمر بصمت.
 check() {
-  find_tag no_ir              # الـ emulator بلا IR، فلازم تظهر الشاشة المخصصة
-  find_tag skip tap
-  find_tag home_scan tap
-  find_tag model_unknown tap
-  find_tag level_6            # يثبت أن ملفات JSON والخطة تعمل بعد R8
-  adb exec-out screencap -p > "$out/release_scan.png"
+  find_tag no_ir &&           # الـ emulator بلا IR، فلازم تظهر الشاشة المخصصة
+    find_tag skip tap &&
+    find_tag home_scan tap &&
+    find_tag model_unknown tap &&
+    find_tag level_6 &&       # يثبت أن ملفات JSON والخطة تعمل بعد R8
+    adb exec-out screencap -p > "$out/release_scan.png"
 }
 status=0
 check || status=1
