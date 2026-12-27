@@ -25,4 +25,4 @@ dependencyResolutionManagement {
     }
 }
 rootProject.name = "MatrixRemote"
-include(":core-ir")
+include(":core-ir", ":app")

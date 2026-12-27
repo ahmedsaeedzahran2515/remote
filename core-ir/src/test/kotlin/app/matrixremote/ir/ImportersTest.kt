@@ -106,10 +106,10 @@ class ImportersTest {
         val p = Profile(
             "id1", "ريموت الصالة", "X3", "src", "ضعيف",
             mapOf(Button.MENU to nec(0x020202FD), Button.N0 to IrCode.Raw(36_000, listOf(1, 2, 3))),
-            listOf(ExtraCode("SAT", nec(0x0202A25D))), 0x0202, WizardState(listOf(1), 1),
+            listOf(ExtraCode("SAT", nec(0x0202A25D))), 0x0202, WizardState(listOf(0x42), 1, index = 1, assigned = mapOf(0x42 to Button.INFO)),
         )
         val back = assertIs<ImportResult.ProfileSuccess>(Importers.import(p.export(), "p.json")).profile
-        assertEquals(p.copy(wizard = null), back)
+        assertEquals(p.copy(buttons = p.buttons + (Button.INFO to nec(0x020242BD)), wizard = null), back)
         assertTrue("\"0\"" in p.export() && "0x020202FD" in p.export())
     }
 
@@ -123,7 +123,7 @@ class ImportersTest {
         assertEquals(ImportError.CORRUPT, fail(good.replace("0x020202FD", "zz")))
         assertEquals(ImportError.CORRUPT, fail(good.replace("\"version\": 1", "\"version\": 9")))
         assertEquals(ImportError.CORRUPT, fail(good.dropLast(20)))
-        assertEquals(ImportError.CORRUPT, fail("[".repeat(10) + "{"  .repeat(0) + "{").let { ImportError.CORRUPT })
+        assertEquals(ImportError.CORRUPT, fail("{\"a\":".repeat(3000)))
     }
 
     @Test fun `empty huge and unknown`() {

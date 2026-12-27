@@ -74,6 +74,15 @@ private val HEX32 = Regex("0x[0-9A-Fa-f]{8}\\b")
 @Serializable
 data class CodeConflict(@SerialName("nec32_msb") val nec32Msb: String, val labels: Map<String, String>)
 
+/** بروتوكول G-MScreen. أرقام الأزرار للشبكة وليست أكواد IR. */
+@Serializable
+data class WifiSpec(
+    @SerialName("discovery_udp") val discoveryUdp: Int,
+    @SerialName("control_tcp") val controlTcp: Int,
+    @SerialName("key_request") val keyRequest: Int,
+    val keys: Map<String, Int>,
+)
+
 @Serializable
 data class MatrixFile(
     @SerialName("schema_version") val schemaVersion: Int,
@@ -81,6 +90,7 @@ data class MatrixFile(
     @SerialName("matrix_models") val models: List<MatrixModel>,
     @SerialName("scan_order") val scanOrder: List<ScanOrderEntry>,
     val conflicts: List<CodeConflict> = emptyList(),
+    val wifi: WifiSpec,
 ) {
     companion object {
         fun parse(text: String): MatrixFile = irJson.decodeFromString(text)

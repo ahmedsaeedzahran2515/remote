@@ -26,6 +26,13 @@ data class Profile(
         get() = address ?: buttons.values.filterIsInstance<IrCode.Nec>()
             .groupingBy { it.address }.eachCount().maxByOrNull { it.value }?.key
 
+    /** الأزرار الفعلية: الأصلية وفوقها اختيارات المعالج. */
+    val allButtons: Map<Button, IrCode>
+        get() {
+            val w = wizard ?: return buttons
+            return ButtonWizard.apply(buttons, wizardAddress ?: return buttons, w)
+        }
+
     companion object {
         fun from(set: RemoteSet, id: String, name: String, model: String?, address: Int?) = Profile(
             id = id, name = name, model = model, source = set.source, confidence = set.confidence,
@@ -46,9 +53,9 @@ data class ProfileFile(val format: String, val version: Int, val profile: Profil
 
 private val prettyJson = Json { prettyPrint = true }
 
-/** التقدم داخل المعالج شخصي ولا يصدَّر. */
+/** نتيجة المعالج تدخل في الأزرار، أما موضع التقدم فلا يصدَّر. */
 fun Profile.export(): String =
-    prettyJson.encodeToString(ProfileFile(ProfileFile.FORMAT, ProfileFile.VERSION, copy(wizard = null)))
+    prettyJson.encodeToString(ProfileFile(ProfileFile.FORMAT, ProfileFile.VERSION, copy(buttons = allButtons, wizard = null)))
 
 internal fun parseProfileFile(text: String): ProfileFile {
     val f = irJson.decodeFromString<ProfileFile>(text)

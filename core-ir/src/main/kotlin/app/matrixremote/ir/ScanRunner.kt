@@ -15,7 +15,7 @@ class ScanRunner(
     initial: ScanState,
     private val send: suspend (IrCode, Int?) -> Long,
     private val persist: suspend (ScanState) -> Unit,
-    private val pauseMs: Long = 700,
+    private val pauseMs: Long = PAUSE_MS,
 ) {
     private val events = Channel<ScanEvent>(Channel.UNLIMITED)
     private val _state = MutableStateFlow(initial)
@@ -79,5 +79,6 @@ class ScanRunner(
 
     companion object {
         const val DEFAULT_MS_PER_CODE = 110.0
+        const val PAUSE_MS = 400L
     }
 }
