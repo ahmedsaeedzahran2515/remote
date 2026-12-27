@@ -1,0 +1,637 @@
+{
+ "schema_version": 1,
+ "sources": [
+  {
+   "name": "Flipper-IRDB",
+   "url": "https://github.com/Lucaslhm/Flipper-IRDB",
+   "commit": "677dcea60a8bcfb4071062bbb6bf518768505628",
+   "license": "CC0-1.0 (ملفات ما بعد 2319685 فقط)"
+  }
+ ],
+ "menu_command_rank": [
+  "0xA2",
+  "0x5A",
+  "0x58",
+  "0xA9",
+  "0x32",
+  "0x68",
+  "0x02",
+  "0x3A",
+  "0x92",
+  "0xB0",
+  "0xC2",
+  "0xC8",
+  "0xE8",
+  "0x00",
+  "0x01",
+  "0x11",
+  "0x18",
+  "0x20",
+  "0x22",
+  "0x70",
+  "0x75",
+  "0x79",
+  "0x7F",
+  "0x82",
+  "0x89",
+  "0x98",
+  "0x99",
+  "0xB7",
+  "0xC0",
+  "0xE2"
+ ],
+ "remotes": [
+  {
+   "id": "flipper_manhattan_manhattan_sx_freesat",
+   "brand": "Manhattan",
+   "model": "MANHATTAN SX FREESAT",
+   "source": "https://github.com/Lucaslhm/Flipper-IRDB/blob/677dcea60a8bcfb4071062bbb6bf518768505628/DVB-T/Manhattan/MANHATTAN_SX_FREESAT.ir",
+   "license": "CC0-1.0",
+   "confidence_for_source_device": "من المصدر",
+   "confidence_for_matrix": "ضعيف",
+   "frequency": 38000,
+   "codes": [
+    {
+     "label": "Power",
+     "nec32_msb": "0x00FF50AF"
+    },
+    {
+     "label": "Mute",
+     "nec32_msb": "0x00FF9867"
+    },
+    {
+     "label": "1",
+     "nec32_msb": "0x00FF807F"
+    },
+    {
+     "label": "2",
+     "nec32_msb": "0x00FF40BF"
+    },
+    {
+     "label": "3",
+     "nec32_msb": "0x00FFC03F"
+    },
+    {
+     "label": "4",
+     "nec32_msb": "0x00FF20DF"
+    },
+    {
+     "label": "5",
+     "nec32_msb": "0x00FFA05F"
+    },
+    {
+     "label": "6",
+     "nec32_msb": "0x00FF609F"
+    },
+    {
+     "label": "7",
+     "nec32_msb": "0x00FFE01F"
+    },
+    {
+     "label": "8",
+     "nec32_msb": "0x00FF10EF"
+    },
+    {
+     "label": "9",
+     "nec32_msb": "0x00FF906F"
+    },
+    {
+     "label": "0",
+     "nec32_msb": "0x00FF00FF"
+    },
+    {
+     "label": "Audio Description",
+     "nec32_msb": "0x00FF28D7"
+    },
+    {
+     "label": "Subtitles",
+     "nec32_msb": "0x00FFB847"
+    },
+    {
+     "label": "Guide",
+     "nec32_msb": "0x00FF6897"
+    },
+    {
+     "label": "Info",
+     "nec32_msb": "0x00FFF807"
+    },
+    {
+     "label": "Up",
+     "nec32_msb": "0x00FFD02F"
+    },
+    {
+     "label": "Down",
+     "nec32_msb": "0x00FF708F"
+    },
+    {
+     "label": "Left",
+     "nec32_msb": "0x00FF8877"
+    },
+    {
+     "label": "Right",
+     "nec32_msb": "0x00FF08F7"
+    },
+    {
+     "label": "OK",
+     "nec32_msb": "0x00FFB04F"
+    },
+    {
+     "label": "Back",
+     "nec32_msb": "0x00FF38C7"
+    },
+    {
+     "label": "Exit",
+     "nec32_msb": "0x00FF22DD"
+    },
+    {
+     "label": "Vol_Up",
+     "nec32_msb": "0x00FF827D"
+    },
+    {
+     "label": "Vol_dn",
+     "nec32_msb": "0x00FF42BD"
+    },
+    {
+     "label": "Ch_next",
+     "nec32_msb": "0x00FFA857"
+    },
+    {
+     "label": "Ch_prev",
+     "nec32_msb": "0x00FF18E7"
+    },
+    {
+     "label": "Menu",
+     "nec32_msb": "0x00FF58A7"
+    },
+    {
+     "label": "Text",
+     "nec32_msb": "0x00FFC23D"
+    },
+    {
+     "label": "Swap",
+     "nec32_msb": "0x00FF02FD"
+    },
+    {
+     "label": "Red",
+     "nec32_msb": "0x00FF2AD5"
+    },
+    {
+     "label": "Green",
+     "nec32_msb": "0x00FF12ED"
+    },
+    {
+     "label": "Yellow",
+     "nec32_msb": "0x00FF48B7"
+    },
+    {
+     "label": "Blue",
+     "nec32_msb": "0x00FF0AF5"
+    }
+   ]
+  },
+  {
+   "id": "flipper_tesla_tesla_te_300",
+   "brand": "Tesla",
+   "model": "Tesla TE-300",
+   "source": "https://github.com/Lucaslhm/Flipper-IRDB/blob/677dcea60a8bcfb4071062bbb6bf518768505628/DVB-T/Tesla/Tesla_TE-300.ir",
+   "license": "CC0-1.0",
+   "confidence_for_source_device": "من المصدر",
+   "confidence_for_matrix": "ضعيف",
+   "frequency": 38000,
+   "codes": [
+    {
+     "label": "Power",
+     "nec32_msb": "0x80BF3BC4"
+    },
+    {
+     "label": "Vol_up",
+     "nec32_msb": "0x80BF837C"
+    },
+    {
+     "label": "Vol_dn",
+     "nec32_msb": "0x80BF9966"
+    },
+    {
+     "label": "Mute",
+     "nec32_msb": "0x80BF39C6"
+    },
+    {
+     "label": "Play",
+     "nec32_msb": "0x80BF1BE4"
+    },
+    {
+     "label": "Stop",
+     "nec32_msb": "0x80BF2BD4"
+    },
+    {
+     "label": "Ok",
+     "nec32_msb": "0x80BF738C"
+    },
+    {
+     "label": "Exit",
+     "nec32_msb": "0x80BFA35C"
+    },
+    {
+     "label": "Menu",
+     "nec32_msb": "0x80BFA956"
+    },
+    {
+     "label": "Ch_next",
+     "nec32_msb": "0x80BF53AC"
+    },
+    {
+     "label": "Ch_prev",
+     "nec32_msb": "0x80BF4BB4"
+    },
+    {
+     "label": "Forward",
+     "nec32_msb": "0x80BFAB54"
+    },
+    {
+     "label": "Backward",
+     "nec32_msb": "0x80BF639C"
+    },
+    {
+     "label": "Skip_forward",
+     "nec32_msb": "0x80BF09F6"
+    },
+    {
+     "label": "Skip_backward",
+     "nec32_msb": "0x80BF619E"
+    },
+    {
+     "label": "Audio",
+     "nec32_msb": "0x80BF21DE"
+    },
+    {
+     "label": "Info",
+     "nec32_msb": "0x80BF0BF4"
+    },
+    {
+     "label": "Epg",
+     "nec32_msb": "0x80BF6B94"
+    },
+    {
+     "label": "Record",
+     "nec32_msb": "0x80BF01FE"
+    },
+    {
+     "label": "Favorite",
+     "nec32_msb": "0x80BF11EE"
+    },
+    {
+     "label": "Subtitles",
+     "nec32_msb": "0x80BF59A6"
+    }
+   ]
+  },
+  {
+   "id": "flipper_xoro_xoro_hrt_7620_full_remote",
+   "brand": "XORO",
+   "model": "Xoro hrt 7620 full remote",
+   "source": "https://github.com/Lucaslhm/Flipper-IRDB/blob/677dcea60a8bcfb4071062bbb6bf518768505628/DVB-T/XORO/Xoro_hrt_7620_full_remote.ir",
+   "license": "CC0-1.0",
+   "confidence_for_source_device": "من المصدر",
+   "confidence_for_matrix": "ضعيف",
+   "frequency": 38000,
+   "codes": [
+    {
+     "label": "Power",
+     "nec32_msb": "0x00FD9A65"
+    },
+    {
+     "label": "Menu",
+     "nec32_msb": "0x00FDA25D"
+    },
+    {
+     "label": "Exit",
+     "nec32_msb": "0x00FDA05F"
+    },
+    {
+     "label": "Channel_List_or_OK",
+     "nec32_msb": "0x00FD58A7"
+    },
+    {
+     "label": "Return_Recall",
+     "nec32_msb": "0x00FDC837"
+    },
+    {
+     "label": "CH_Up",
+     "nec32_msb": "0x00FD609F"
+    },
+    {
+     "label": "CH_Down",
+     "nec32_msb": "0x00FD6897"
+    },
+    {
+     "label": "Dpad_Right_VolUp",
+     "nec32_msb": "0x00FDD827"
+    },
+    {
+     "label": "Dpad_Left_VolDown",
+     "nec32_msb": "0x00FD5AA5"
+    },
+    {
+     "label": "Vol_up",
+     "nec32_msb": "0x00FD807F"
+    },
+    {
+     "label": "Vol_dn",
+     "nec32_msb": "0x00FD40BF"
+    },
+    {
+     "label": "Info",
+     "nec32_msb": "0x00FDE817"
+    },
+    {
+     "label": "EPG",
+     "nec32_msb": "0x00FDB24D"
+    },
+    {
+     "label": "Teletext_TXT",
+     "nec32_msb": "0x00FD18E7"
+    },
+    {
+     "label": "Audio_Tonspur",
+     "nec32_msb": "0x00FD8A75"
+    },
+    {
+     "label": "Subtitles",
+     "nec32_msb": "0x00FD1AE5"
+    },
+    {
+     "label": "V_Format_Res",
+     "nec32_msb": "0x00FD02FD"
+    },
+    {
+     "label": "Aspect_Ratio",
+     "nec32_msb": "0x00FD00FF"
+    },
+    {
+     "label": "Timer",
+     "nec32_msb": "0x00FDC03F"
+    },
+    {
+     "label": "TV_Radio",
+     "nec32_msb": "0x00FDA857"
+    },
+    {
+     "label": "USB_Geraet",
+     "nec32_msb": "0x00FD20DF"
+    },
+    {
+     "label": "USB_Flash",
+     "nec32_msb": "0x00FDE01F"
+    },
+    {
+     "label": "Movie_PVR",
+     "nec32_msb": "0x00FDAA55"
+    },
+    {
+     "label": "Hilfe",
+     "nec32_msb": "0x00FD3FC0"
+    },
+    {
+     "label": "Num_1",
+     "nec32_msb": "0x00FD4AB5"
+    },
+    {
+     "label": "Num_2",
+     "nec32_msb": "0x00FD0AF5"
+    },
+    {
+     "label": "Num_3",
+     "nec32_msb": "0x00FD08F7"
+    },
+    {
+     "label": "Num_4",
+     "nec32_msb": "0x00FD6A95"
+    },
+    {
+     "label": "Num_5",
+     "nec32_msb": "0x00FD2AD5"
+    },
+    {
+     "label": "Num_6",
+     "nec32_msb": "0x00FD28D7"
+    },
+    {
+     "label": "Num_7",
+     "nec32_msb": "0x00FD728D"
+    },
+    {
+     "label": "Num_8_Left",
+     "nec32_msb": "0x00FD32CD"
+    },
+    {
+     "label": "Num_9",
+     "nec32_msb": "0x00FD30CF"
+    },
+    {
+     "label": "Num_0",
+     "nec32_msb": "0x00FDF00F"
+    },
+    {
+     "label": "Mute",
+     "nec32_msb": "0x00FD9867"
+    }
+   ]
+  },
+  {
+   "id": "flipper_elwron_elwron",
+   "brand": "elWron",
+   "model": "elWron",
+   "source": "https://github.com/Lucaslhm/Flipper-IRDB/blob/677dcea60a8bcfb4071062bbb6bf518768505628/TV_Tuner/elWron/elWron.ir",
+   "license": "CC0-1.0",
+   "confidence_for_source_device": "من المصدر",
+   "confidence_for_matrix": "ضعيف",
+   "frequency": 38000,
+   "codes": [
+    {
+     "label": "Power",
+     "nec32_msb": "0x807F807F"
+    },
+    {
+     "label": "Vol_up",
+     "nec32_msb": "0x210706F9"
+    },
+    {
+     "label": "Vol_dn",
+     "nec32_msb": "0x21078679"
+    },
+    {
+     "label": "Ch_up",
+     "nec32_msb": "0x807F02FD"
+    },
+    {
+     "label": "EPG",
+     "nec32_msb": "0x807FDA25"
+    },
+    {
+     "label": "Ok",
+     "nec32_msb": "0x807FA857"
+    },
+    {
+     "label": "Up",
+     "nec32_msb": "0x807FE817"
+    },
+    {
+     "label": "Down",
+     "nec32_msb": "0x807F58A7"
+    },
+    {
+     "label": "Left",
+     "nec32_msb": "0x807F42BD"
+    },
+    {
+     "label": "Right",
+     "nec32_msb": "0x807F827D"
+    },
+    {
+     "label": "Menu",
+     "nec32_msb": "0x807F5AA5"
+    },
+    {
+     "label": "Ch_dn",
+     "nec32_msb": "0x807F7887"
+    },
+    {
+     "label": "Timer",
+     "nec32_msb": "0x807FE21D"
+    },
+    {
+     "label": "Back",
+     "nec32_msb": "0x807F728D"
+    },
+    {
+     "label": "Mute",
+     "nec32_msb": "0x807F48B7"
+    },
+    {
+     "label": "Play",
+     "nec32_msb": "0x807FC03F"
+    },
+    {
+     "label": "Pause",
+     "nec32_msb": "0x807FC03F"
+    },
+    {
+     "label": "Stop",
+     "nec32_msb": "0x807F38C7"
+    },
+    {
+     "label": "Recall",
+     "nec32_msb": "0x807FF807"
+    },
+    {
+     "label": "Next",
+     "nec32_msb": "0x807F4AB5"
+    },
+    {
+     "label": "PVR",
+     "nec32_msb": "0x807F22DD"
+    },
+    {
+     "label": "FF",
+     "nec32_msb": "0x807FEA15"
+    },
+    {
+     "label": "Rew",
+     "nec32_msb": "0x807F08F7"
+    },
+    {
+     "label": "Prev",
+     "nec32_msb": "0x807F6A95"
+    },
+    {
+     "label": "Aspect",
+     "nec32_msb": "0x807F629D"
+    },
+    {
+     "label": "Subtitle",
+     "nec32_msb": "0x807F30CF"
+    },
+    {
+     "label": "Input",
+     "nec32_msb": "0x210702FD"
+    },
+    {
+     "label": "Exit",
+     "nec32_msb": "0x807F728D"
+    },
+    {
+     "label": "Power_TV",
+     "nec32_msb": "0x00FEA857"
+    },
+    {
+     "label": "Audio",
+     "nec32_msb": "0x807FB04F"
+    },
+    {
+     "label": "TTX",
+     "nec32_msb": "0x807F28D7"
+    },
+    {
+     "label": "FAV",
+     "nec32_msb": "0x807F906F"
+    },
+    {
+     "label": "REC",
+     "nec32_msb": "0x807FCA35"
+    },
+    {
+     "label": "0",
+     "nec32_msb": "0x807FC837"
+    },
+    {
+     "label": "1",
+     "nec32_msb": "0x807F00FF"
+    },
+    {
+     "label": "2",
+     "nec32_msb": "0x807FE01F"
+    },
+    {
+     "label": "3",
+     "nec32_msb": "0x807F609F"
+    },
+    {
+     "label": "4",
+     "nec32_msb": "0x807F20DF"
+    },
+    {
+     "label": "5",
+     "nec32_msb": "0x807FD02F"
+    },
+    {
+     "label": "6",
+     "nec32_msb": "0x807F50AF"
+    },
+    {
+     "label": "7",
+     "nec32_msb": "0x807F10EF"
+    },
+    {
+     "label": "8",
+     "nec32_msb": "0x807FF00F"
+    },
+    {
+     "label": "9",
+     "nec32_msb": "0x807F708F"
+    },
+    {
+     "label": "TV Radio",
+     "nec32_msb": "0x807FC23D"
+    },
+    {
+     "label": "V-INPUT",
+     "nec32_msb": "0x807FA25D"
+    },
+    {
+     "label": "Info",
+     "nec32_msb": "0x807F6897"
+    }
+   ]
+  }
+ ]
+}

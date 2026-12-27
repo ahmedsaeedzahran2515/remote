@@ -1,0 +1,25 @@
+# مصادر الأكواد ورخصها
+
+| المصدر | الرخصة | داخل التطبيق؟ | السبب |
+| --- | --- | --- | --- |
+| `matrix_ir_codes.json` | مرفق من صاحب التطبيق | نعم، كما هو | طلب صاحب التطبيق. المجموعات الست فيه مأخوذة من مجلد `IR_Plus` في Flipper-IRDB (شوف الملاحظة تحت) |
+| [Flipper-IRDB](https://github.com/Lucaslhm/Flipper-IRDB) | CC0-1.0 | جزئيًا | الـ README يستثني كل ما أضيف قبل commit [`2319685`](https://github.com/Lucaslhm/Flipper-IRDB/commit/2319685f2cbf0cd3f809609622cade14d24fb819). دخلت فقط ملفات الستالايت والـ DVB الجديدة بعده |
+| [irdb](https://github.com/probonopd/irdb) | [irdb License](https://github.com/probonopd/irdb/blob/master/LICENSE.md) | لا، حتى الآن | الرخصة تشترط **قبل** الاستخدام فتح issue لإبلاغ المشروع، وتوفير حتى 3 نسخ مجانية عند الطلب. هذا قرار صاحب التطبيق |
+| [lirc-remotes](https://github.com/probonopd/lirc-remotes) | لا يوجد ملف رخصة | لا | استخدم في وقت البناء فقط للتحقق من تصحيح بايتات `IR_Plus` (جهاز Starsat 120)، ولم يُنسخ منه شيء |
+| [tv-remote](https://github.com/EngineerAhmedAbass/tv-remote) | لا يوجد ملف رخصة | لا يوجد كود منسوخ | مرجع لوصف بروتوكول G-MScreen فقط. التنفيذ هنا مكتوب من جديد |
+
+## ملاحظة على الملف المرفق
+
+المجموعات الست مصدرها ملفات أضيفت لـ Flipper-IRDB قبل commit الترخيص، فرخصة CC0 لا تغطيها صراحة.
+دخلت لأن صاحب التطبيق طلب ذلك. قبل النشر على متجر عام يُفضل سؤال أصحاب Flipper-IRDB.
+
+## ترتيب أوامر MENU
+
+أشهر 20 أمر MENU المستخدمة في المستويات 3 إلى 5 محسوبة من الملف المرفق أولًا، ثم من ملفات CC0 وحدها.
+
+## إضافة irdb لاحقًا
+
+بعد فتح الـ issue المطلوب، شغّل السكربت بالخيار `--irdb <المسار> --accept-irdb-terms`.
+في التجربة زاد عدد الأجهزة المضافة من 4 إلى 46. ويلزم وقتها إضافة هذا النص للتطبيق:
+
+> Contains/accesses irdb by Simon Peter and contributors, used under permission. For licensing details and for information on how to contribute to the database, see https://github.com/probonopd/irdb
