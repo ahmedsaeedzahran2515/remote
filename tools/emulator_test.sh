@@ -18,6 +18,10 @@ adb install -r "$(find "$apks/apk" -name '*.apk')"
 adb logcat -c
 adb shell am start -W -n "$pkg/.MainActivity"
 
+# مقاس الشاشة الفعلي، حتى لا يخرج التمرير بره الشاشة الصغيرة.
+read -r width height < <(adb shell wm size | tail -1 | tr -d '\r' | sed -E 's/.*: ([0-9]+)x([0-9]+)/\1 \2/')
+echo "screen: ${width}x${height}"
+
 dump() {
   adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
   adb shell cat /sdcard/ui.xml 2>/dev/null || true
@@ -34,11 +38,12 @@ find_tag() {
       echo "ok: $tag"
       return 0
     fi
-    if [ $((i % 4)) = 0 ]; then adb shell input swipe 300 700 300 300 300; fi
+    if [ $((i % 4)) = 0 ]; then adb shell input swipe $((width / 2)) $((height * 3 / 4)) $((width / 2)) $((height / 3)) 400; fi
     sleep 1
   done
   echo "لم يظهر: $tag"
   dump > "$out/missing_$tag.xml"
+  grep -oE '(text|resource-id)="[^"]+"' "$out/missing_$tag.xml" || true
   return 1
 }
 # && ضرورية: داخل شرط يتعطل set -e، فخطوة فاشلة في النص كانت ستمر بصمت.
