@@ -84,7 +84,10 @@ object Importers {
             }
         }
         return ImportResult.ProfileSuccess(
-            profile.copy(name = profile.name.take(60).ifBlank { "import" }, address = profile.address?.and(0xFFFF), wizard = null),
+            profile.copy(
+                name = profile.name.take(60).ifBlank { "import" }, address = profile.address?.and(0xFFFF), wizard = null,
+                names = profile.names.mapValues { it.value.trim().take(Profile.MAX_NAME) }.filterValues { it.isNotEmpty() },
+            ),
         )
     }
 

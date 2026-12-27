@@ -83,7 +83,7 @@ private fun App(graph: AppGraph) {
                     onNext = { go(Route.MODEL) },
                     onSkip = { app.update { it.copy(onboarded = true) }; home() },
                 )
-                Route.MODEL -> ModelScreen(app, ::back, onHelp = { go(Route.HELP) }) { model ->
+                Route.MODEL -> ModelScreen(app, ::back, onHelp = { go(Route.HELP) }, onReady = { app.addReadyS4Plus(); home() }) { model ->
                     app.update { it.copy(model = model, onboarded = true) }
                     home(Route.SCAN)
                 }

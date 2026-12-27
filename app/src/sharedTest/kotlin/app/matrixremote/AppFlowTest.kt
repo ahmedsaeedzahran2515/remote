@@ -311,6 +311,52 @@ class AppFlowTest {
         assertEquals(end, tx.sent.size)
     }
 
+    private fun active() = runBlocking { graph.stores.app.data.first().active!! }
+
+    @Test fun readyS4PlusRemoteWorksWithoutSearchAndCanBeEdited() {
+        launch()
+        click("welcome_next")
+        click("model_S4+")
+        click("model_ready")
+        // نفس كود رفع الصوت على السهم اليمين.
+        click("btn_RIGHT")
+        until { tx.sent.size == 1 }
+        assertEquals(IrCode.Nec(0x00FF, 0x1A), tx.sentCodes().last())
+        assertEquals("S4+", runBlocking { graph.stores.app.data.first().model })
+
+        // زر إضافي يتحط على زر ناقص، والضغط في وضع التعديل لا يرسل.
+        val play = active().extras[5].code
+        click("edit_start")
+        click("extra_5")
+        click("pick_PLAY")
+        until { active().allButtons[Button.PLAY] == play }
+        val up = active().allButtons.getValue(Button.UP)
+        val chUp = active().allButtons.getValue(Button.CH_UP)
+        click("btn_UP")
+        click("edit_swap")
+        click("pick_CH_UP")
+        until { active().allButtons[Button.UP] == chUp && active().allButtons[Button.CH_UP] == up }
+        click("btn_DOWN")
+        click("edit_copy")
+        click("pick_OK")
+        until { active().allButtons[Button.DOWN] == active().allButtons[Button.OK] }
+        click("btn_USB")
+        await("edit_name")
+        rule.onNodeWithTag("edit_name").performScrollTo().performTextInput("فلاشة")
+        clickFixed("edit_save")
+        until { active().names[Button.USB] == "فلاشة" }
+        click("btn_MUTE")
+        click("edit_clear")
+        until { Button.MUTE !in active().allButtons }
+        assertEquals(1, tx.sent.size)
+        click("edit_done")
+
+        killAndReopen()
+        click("btn_PLAY")
+        until { tx.sent.size == 2 }
+        assertEquals(play, tx.sentCodes().last())
+    }
+
     @Test fun arabicDoesNotMirrorTheKeypadAndEnglishWorks() {
         runBlocking {
             graph.stores.app.updateData {

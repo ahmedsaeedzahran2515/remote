@@ -62,6 +62,7 @@ import app.matrixremote.data.WifiViewModel
 import app.matrixremote.data.WizardViewModel
 import app.matrixremote.ir.Button
 import app.matrixremote.ir.ButtonWizard
+import app.matrixremote.ir.ExtraCode
 import app.matrixremote.ir.ImportError
 import app.matrixremote.ir.ImportResult
 import app.matrixremote.ir.IrCode
@@ -99,7 +100,7 @@ fun WelcomeScreen(app: AppViewModel, onNext: () -> Unit, onSkip: () -> Unit) = P
 }
 
 @Composable
-fun ModelScreen(app: AppViewModel, onBack: () -> Unit, onHelp: () -> Unit, onPick: (String?) -> Unit) {
+fun ModelScreen(app: AppViewModel, onBack: () -> Unit, onHelp: () -> Unit, onReady: () -> Unit, onPick: (String?) -> Unit) {
     val codes by app.codes.collectAsStateWithLifecycle()
     var picked by rememberSaveable { mutableStateOf<String?>(null) }
     val models = codes?.db?.models.orEmpty()
@@ -116,12 +117,18 @@ fun ModelScreen(app: AppViewModel, onBack: () -> Unit, onHelp: () -> Unit, onPic
             if (picked == m.model) Block {
                 m.board?.let { Note(stringResource(R.string.model_board, it)) }
                 m.replacement?.let { Note(stringResource(R.string.model_replacement, it)) }
-                Note(stringResource(R.string.model_no_confirmed))
+                val ready = m.model == "S4+"
+                if (ready) {
+                    Note(stringResource(R.string.model_ready_note))
+                    Primary(stringResource(R.string.model_ready), Modifier.testTag("model_ready"), onClick = onReady)
+                } else Note(stringResource(R.string.model_no_confirmed))
                 if (m.isBluetooth) {
                     Text(stringResource(R.string.model_bluetooth), color = MaterialTheme.colorScheme.error)
                     Secondary(stringResource(R.string.next_steps), onClick = onHelp)
                 }
-                Primary(stringResource(R.string.model_go), Modifier.testTag("model_go")) { onPick(m.model.substringAfter(": ")) }
+                val pick = { onPick(m.model.substringAfter(": ")) }
+                if (ready) Secondary(stringResource(R.string.model_search_anyway), Modifier.testTag("model_go"), onClick = pick)
+                else Primary(stringResource(R.string.model_go), Modifier.testTag("model_go"), onClick = pick)
             }
         }
     }
@@ -163,6 +170,14 @@ fun RemoteScreen(
             return@Page
         }
         val buttons = profile.allButtons
+        var editing by rememberSaveable { mutableStateOf(false) }
+        var editKey by rememberSaveable { mutableStateOf<String?>(null) }
+        var editExtra by rememberSaveable { mutableStateOf<Int?>(null) }
+        if (editing) Block {
+            Heading(stringResource(R.string.edit_title))
+            Note(stringResource(R.string.edit_body))
+            Primary(stringResource(R.string.edit_done), Modifier.testTag("edit_done")) { editing = false }
+        }
         RemotePad(
             buttons.keys, data?.settings?.haptics != false,
             PadActions(
@@ -170,16 +185,110 @@ fun RemoteScreen(
                 holdStart = { b -> buttons[b]?.let { app.holdStart(it) } },
                 holdEnd = app::holdEnd,
                 missing = { b -> onWizard(profile.id, b) },
+                edit = if (editing) { b -> editKey = b.key } else null,
             ),
+            profile.names,
         )
-        Note(stringResource(R.string.missing_hint))
+        if (!editing) {
+            Note(stringResource(R.string.missing_hint))
+            Secondary(stringResource(R.string.edit_title), Modifier.testTag("edit_start")) { editing = true }
+        }
         if (profile.extras.isNotEmpty()) Block {
             Heading(stringResource(R.string.extras))
+            Note(stringResource(if (editing) R.string.extras_edit else R.string.extras_hint))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                for (e in profile.extras) AssistChip({ app.tap(e.code) }, { Text(e.name) })
+                profile.extras.forEachIndexed { i, e ->
+                    AssistChip({ if (editing) editExtra = i else app.tap(e.code) }, { Text(e.name) }, Modifier.testTag("extra_$i"))
+                }
             }
         }
+        editKey?.let { Button.fromKey(it) }?.let { b ->
+            EditButtonDialog(app, profile, b, onSearch = { editKey = null; onWizard(profile.id, b) }) { editKey = null }
+        }
+        editExtra?.let { profile.extras.getOrNull(it) }?.let { e ->
+            EditExtraDialog(app, profile, e) { editExtra = null }
+        }
     }
+}
+
+// ---------- تعديل الأزرار ----------
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ButtonPicker(buttons: List<Button>, profile: Profile, onPick: (Button) -> Unit) =
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        for (b in buttons) AssistChip(
+            { onPick(b) }, { Text(profile.names[b]?.let { "${b.title()} ($it)" } ?: b.title()) }, Modifier.testTag("pick_${b.key}"),
+        )
+    }
+
+@Composable
+private fun EditButtonDialog(app: AppViewModel, profile: Profile, button: Button, onSearch: () -> Unit, onClose: () -> Unit) {
+    val code = profile.allButtons[button]
+    val old = stringResource(R.string.edit_old_name, button.title())
+    // null: القائمة الرئيسية. swap أو copy: اختيار الزر التاني.
+    var step by rememberSaveable(button) { mutableStateOf<String?>(null) }
+    var name by rememberSaveable(button) { mutableStateOf(profile.names[button].orEmpty()) }
+    fun change(block: (Profile) -> Profile) {
+        app.changeProfile(profile.id, block)
+        onClose()
+    }
+    AlertDialog(
+        onClose,
+        confirmButton = {
+            if (step == null) TextButton({ change { it.rename(button, name) } }, Modifier.testTag("edit_save")) { Text(stringResource(R.string.save)) }
+        },
+        dismissButton = { TextButton({ if (step == null) onClose() else step = null }) { Text(stringResource(if (step == null) R.string.cancel else R.string.back)) } },
+        title = { Text(button.title()) },
+        text = {
+            Column(Modifier.heightIn(max = 460.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                when (step) {
+                    "swap" -> {
+                        Note(stringResource(R.string.edit_swap_pick))
+                        ButtonPicker(Button.entries.filter { it != button }, profile) { b -> change { it.swap(button, b) } }
+                    }
+                    "copy" -> {
+                        Note(stringResource(R.string.edit_copy_pick))
+                        ButtonPicker(profile.allButtons.keys.filter { it != button }.sorted(), profile) { b ->
+                            profile.allButtons[b]?.let { c -> change { it.assign(button, c, old) } }
+                        }
+                    }
+                    else -> {
+                        Note(code?.describe() ?: stringResource(R.string.no_code))
+                        if (code != null) Secondary(stringResource(R.string.edit_try), Modifier.testTag("edit_try"), app.hasEmitter) { app.tap(code) }
+                        Secondary(stringResource(R.string.edit_swap), Modifier.testTag("edit_swap")) { step = "swap" }
+                        Secondary(stringResource(R.string.edit_copy), Modifier.testTag("edit_copy")) { step = "copy" }
+                        Secondary(stringResource(R.string.edit_search), onClick = onSearch)
+                        if (code != null) Secondary(stringResource(R.string.edit_clear), Modifier.testTag("edit_clear")) { change { it.clear(button, old) } }
+                        OutlinedTextField(
+                            name, { name = it.take(Profile.MAX_NAME) }, Modifier.fillMaxWidth().testTag("edit_name"),
+                            label = { Text(stringResource(R.string.edit_name)) }, singleLine = true,
+                        )
+                    }
+                }
+            }
+        },
+    )
+}
+
+@Composable
+private fun EditExtraDialog(app: AppViewModel, profile: Profile, extra: ExtraCode, onClose: () -> Unit) {
+    val titles = Button.entries.associateWith { stringResource(R.string.edit_old_name, it.title()) }
+    AlertDialog(
+        onClose,
+        confirmButton = { TextButton(onClose) { Text(stringResource(R.string.cancel)) } },
+        title = { Text(extra.name) },
+        text = {
+            Column(Modifier.heightIn(max = 460.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Secondary(stringResource(R.string.edit_try), enabled = app.hasEmitter) { app.tap(extra.code) }
+                Note(stringResource(R.string.edit_extra_pick))
+                ButtonPicker(Button.entries, profile) { b ->
+                    app.changeProfile(profile.id) { it.assign(b, extra.code, titles.getValue(b)) }
+                    onClose()
+                }
+            }
+        },
+    )
 }
 
 // ---------- معالج الأزرار ----------

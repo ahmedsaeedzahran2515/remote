@@ -55,18 +55,20 @@ class PadActions(
     val holdStart: (Button) -> Unit = {},
     val holdEnd: () -> Unit = {},
     val missing: (Button) -> Unit,
+    /** في وضع التعديل: كل ضغطة تفتح تعديل الزر، ولا شيء يُرسل. */
+    val edit: ((Button) -> Unit)? = null,
 )
 
 private const val HOLD_AFTER_MS = 300L
 
 /** لوحة الريموت. مثبتة LTR عمدًا: أماكن الأرقام والأسهم والصوت لا تنعكس مع العربية. */
 @Composable
-fun RemotePad(available: Set<Button>, haptics: Boolean, actions: PadActions) {
+fun RemotePad(available: Set<Button>, haptics: Boolean, actions: PadActions, names: Map<Button, String> = emptyMap()) {
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             @Composable
             fun RowScope.Key(b: Button, weight: Float = 1f, tint: Color? = null, height: Int = 56) =
-                PadKey(b, b in available, haptics, actions, Modifier.weight(weight).heightIn(min = height.dp), tint)
+                PadKey(b, b in available, haptics, actions, Modifier.weight(weight).heightIn(min = height.dp), tint, names[b])
 
             Line {
                 Key(Button.POWER, tint = MaterialTheme.colorScheme.error)
@@ -89,12 +91,12 @@ fun RemotePad(available: Set<Button>, haptics: Boolean, actions: PadActions) {
                 Key(Button.EXIT)
             }
             Line {
-                Rocker(stringResource(R.string.volume), Button.VOL_UP, Button.VOL_DOWN, available, haptics, actions)
+                Rocker(stringResource(R.string.volume), Button.VOL_UP, Button.VOL_DOWN, available, haptics, actions, names)
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Line { Key(Button.EPG, height = 64) }
                     Line { Key(Button.FAV, height = 64) }
                 }
-                Rocker(stringResource(R.string.channel), Button.CH_UP, Button.CH_DOWN, available, haptics, actions)
+                Rocker(stringResource(R.string.channel), Button.CH_UP, Button.CH_DOWN, available, haptics, actions, names)
             }
             for (row in 0..2) Line { for (n in 1..3) Key(Button.digits[row * 3 + n]) }
             Line {
@@ -129,11 +131,13 @@ private fun Line(content: @Composable RowScope.() -> Unit) = Row(
 )
 
 @Composable
-private fun RowScope.Rocker(name: String, up: Button, down: Button, available: Set<Button>, haptics: Boolean, actions: PadActions) =
+private fun RowScope.Rocker(
+    name: String, up: Button, down: Button, available: Set<Button>, haptics: Boolean, actions: PadActions, names: Map<Button, String>,
+) =
     Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-        PadKey(up, up in available, haptics, actions, Modifier.fillMaxWidth().heightIn(min = 56.dp))
+        PadKey(up, up in available, haptics, actions, Modifier.fillMaxWidth().heightIn(min = 56.dp), label = names[up])
         Text(name, Modifier.padding(vertical = 2.dp).clearAndSetSemantics { }, style = MaterialTheme.typography.labelLarge)
-        PadKey(down, down in available, haptics, actions, Modifier.fillMaxWidth().heightIn(min = 56.dp))
+        PadKey(down, down in available, haptics, actions, Modifier.fillMaxWidth().heightIn(min = 56.dp), label = names[down])
     }
 
 /**
@@ -143,10 +147,10 @@ private fun RowScope.Rocker(name: String, up: Button, down: Button, available: S
 @Composable
 fun PadKey(
     button: Button, enabled: Boolean, haptics: Boolean, actions: PadActions,
-    modifier: Modifier = Modifier, tint: Color? = null,
+    modifier: Modifier = Modifier, tint: Color? = null, label: String? = null,
 ) {
     val haptic = LocalHapticFeedback.current
-    val name = button.title()
+    val name = label?.let { "${button.title()}: $it" } ?: button.title()
     val noCode = stringResource(R.string.no_code)
     val act by rememberUpdatedState(actions)
     val on by rememberUpdatedState(enabled)
@@ -155,7 +159,12 @@ fun PadKey(
 
     fun click() {
         buzz()
-        if (on) act.tap(button) else act.missing(button)
+        val edit = act.edit
+        when {
+            edit != null -> edit(button)
+            on -> act.tap(button)
+            else -> act.missing(button)
+        }
     }
 
     val base = tint ?: MaterialTheme.colorScheme.surfaceContainerHigh
@@ -175,7 +184,7 @@ fun PadKey(
                     pressed = true
                     try {
                         val up = try {
-                            if (on && button.repeats) withTimeout(HOLD_AFTER_MS) { waitForUpOrCancellation() }
+                            if (on && button.repeats && act.edit == null) withTimeout(HOLD_AFTER_MS) { waitForUpOrCancellation() }
                             else waitForUpOrCancellation()
                         } catch (_: PointerEventTimeoutCancellationException) {
                             buzz()
@@ -209,7 +218,7 @@ fun PadKey(
         contentAlignment = Alignment.Center,
     ) {
         Text(
-            button.face(), Modifier.padding(horizontal = 4.dp, vertical = 10.dp), color = content,
+            label ?: button.face(), Modifier.padding(horizontal = 4.dp, vertical = 10.dp), color = content,
             style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center,
             // مع تكبير الخط تصغر الكلمة الطويلة لتناسب الزر بدل ما تتقسم.
             maxLines = 1, autoSize = TextAutoSize.StepBased(minFontSize = 9.sp, maxFontSize = 16.sp),

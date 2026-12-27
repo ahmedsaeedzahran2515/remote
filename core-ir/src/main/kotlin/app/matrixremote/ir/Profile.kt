@@ -20,6 +20,8 @@ data class Profile(
     /** العنوان الذي استجاب له الجهاز، لو NEC. */
     val address: Int? = null,
     val wizard: WizardState? = null,
+    /** أسماء يكتبها المستخدم على الأزرار بدل الاسم الأصلي. */
+    val names: Map<Button, String> = emptyMap(),
 ) {
     /** عنوان المعالج: المكتشف، أو عنوان أغلب الأزرار في بروفايل مستورد. */
     val wizardAddress: Int?
@@ -33,7 +35,44 @@ data class Profile(
             return ButtonWizard.apply(buttons, wizardAddress ?: return buttons, w)
         }
 
+    /** يثبّت اختيارات المعالج داخل الأزرار قبل أي تعديل يدوي، حتى لا ترجع فوقه. */
+    private fun settled(): Profile =
+        copy(buttons = allButtons, wizard = wizard?.copy(assigned = emptyMap(), movedFrom = emptyMap()))
+
+    /** يحط [code] على [button]. الكود القديم لا يضيع: لو لم يعد على أي زر يدخل الأزرار الإضافية باسم [oldName]. */
+    fun assign(button: Button, code: IrCode, oldName: String): Profile {
+        val p = settled()
+        val old = p.buttons[button]
+        if (old == code) return p
+        return p.copy(buttons = p.buttons + (button to code), extras = p.extras.filter { it.code != code }).keep(old, oldName)
+    }
+
+    /** يبدّل مكان زرين، ومعهما الاسم المكتوب. يعمل أيضًا كنقل لو واحد منهما بلا كود. */
+    fun swap(a: Button, b: Button): Profile {
+        val p = settled()
+        fun <T : Any> Map<Button, T>.swapped(): Map<Button, T> =
+            (this - a - b) + listOfNotNull(this[b]?.let { a to it }, this[a]?.let { b to it })
+        return p.copy(buttons = p.buttons.swapped(), names = p.names.swapped())
+    }
+
+    fun clear(button: Button, oldName: String): Profile {
+        val p = settled()
+        return p.copy(buttons = p.buttons - button).keep(p.buttons[button], oldName)
+    }
+
+    /** الاسم الفارغ يرجّع الاسم الأصلي. */
+    fun rename(button: Button, name: String): Profile {
+        val clean = name.trim().take(MAX_NAME)
+        return copy(names = if (clean.isEmpty()) names - button else names + (button to clean))
+    }
+
+    private fun keep(old: IrCode?, name: String): Profile =
+        if (old == null || old in buttons.values || extras.any { it.code == old }) this
+        else copy(extras = listOf(ExtraCode(name, old)) + extras)
+
     companion object {
+        const val MAX_NAME = 14
+
         fun from(set: RemoteSet, id: String, name: String, model: String?, address: Int?) = Profile(
             id = id, name = name, model = model, source = set.source, confidence = set.confidence,
             buttons = set.entries.filter { it.button != null }.associate { it.button!! to it.code },

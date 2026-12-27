@@ -100,6 +100,13 @@ class AppViewModel(private val graph: AppGraph) : ViewModel() {
 
     fun addProfile(p: Profile) = update { it.copy(profiles = it.profiles + p, activeId = p.id, onboarded = true) }
 
+    fun addReadyS4Plus() {
+        viewModelScope.launch {
+            val p = withContext(Dispatchers.IO) { graph.readyS4Plus() }.copy(id = newId())
+            graph.stores.app.updateData { it.copy(profiles = it.profiles + p, activeId = p.id, onboarded = true, model = p.model) }
+        }
+    }
+
     fun changeProfile(id: String, block: (Profile) -> Profile) =
         update { d -> d.copy(profiles = d.profiles.map { if (it.id == id) block(it) else it }) }
 

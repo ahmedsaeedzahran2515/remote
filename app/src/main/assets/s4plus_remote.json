@@ -1,0 +1,387 @@
+{
+  "format": "matrix-remote-profile",
+  "version": 1,
+  "profile": {
+    "id": "s4plus-ready",
+    "name": "ريموت S4+",
+    "model": "S4+",
+    "source": "تجربة على S4+ NEW V7",
+    "confidence": "",
+    "buttons": {
+      "1": {
+        "type": "nec",
+        "value": "0x00FF906F"
+      },
+      "8": {
+        "type": "nec",
+        "value": "0x00FFB847"
+      },
+      "7": {
+        "type": "nec",
+        "value": "0x00FF9867"
+      },
+      "5": {
+        "type": "nec",
+        "value": "0x00FF8877"
+      },
+      "USB": {
+        "type": "nec",
+        "value": "0x00FFF00F"
+      },
+      "INFO": {
+        "type": "nec",
+        "value": "0x00FF52AD"
+      },
+      "6": {
+        "type": "nec",
+        "value": "0x00FFB04F"
+      },
+      "EPG": {
+        "type": "nec",
+        "value": "0x00FF2AD5"
+      },
+      "CH_DOWN": {
+        "type": "nec",
+        "value": "0x00FF629D"
+      },
+      "UP": {
+        "type": "nec",
+        "value": "0x00FF0AF5"
+      },
+      "DOWN": {
+        "type": "nec",
+        "value": "0x00FFBA45"
+      },
+      "VOL_DOWN": {
+        "type": "nec",
+        "value": "0x00FF847B"
+      },
+      "VOL_UP": {
+        "type": "nec",
+        "value": "0x00FF1AE5"
+      },
+      "4": {
+        "type": "nec",
+        "value": "0x00FFA857"
+      },
+      "PAUSE": {
+        "type": "nec",
+        "value": "0x00FFC837"
+      },
+      "MUTE": {
+        "type": "nec",
+        "value": "0x00FF00FF"
+      },
+      "POWER": {
+        "type": "nec",
+        "value": "0x00FF10EF"
+      },
+      "3": {
+        "type": "nec",
+        "value": "0x00FF807F"
+      },
+      "9": {
+        "type": "nec",
+        "value": "0x00FF7887"
+      },
+      "TV_RADIO": {
+        "type": "nec",
+        "value": "0x00FF02FD"
+      },
+      "FAV": {
+        "type": "nec",
+        "value": "0x00FFD02F"
+      },
+      "MENU": {
+        "type": "nec",
+        "value": "0x00FF32CD"
+      },
+      "OK": {
+        "type": "nec",
+        "value": "0x00FF3AC5"
+      },
+      "LEFT": {
+        "type": "nec",
+        "value": "0x00FF847B"
+      },
+      "2": {
+        "type": "nec",
+        "value": "0x00FFA05F"
+      },
+      "0": {
+        "type": "nec",
+        "value": "0x00FF609F"
+      },
+      "RIGHT": {
+        "type": "nec",
+        "value": "0x00FF1AE5"
+      },
+      "CH_UP": {
+        "type": "nec",
+        "value": "0x00FF42BD"
+      },
+      "EXIT": {
+        "type": "nec",
+        "value": "0x00FF708F"
+      },
+      "BACK": {
+        "type": "nec",
+        "value": "0x00FF40BF"
+      },
+      "RED": {
+        "type": "nec",
+        "value": "0x00FFFA05"
+      },
+      "GREEN": {
+        "type": "nec",
+        "value": "0x00FFDA25"
+      },
+      "YELLOW": {
+        "type": "nec",
+        "value": "0x00FFEA15"
+      },
+      "BLUE": {
+        "type": "nec",
+        "value": "0x00FFCA35"
+      }
+    },
+    "extras": [
+      {
+        "name": "OK بديل",
+        "code": {
+          "type": "nec",
+          "value": "0x00FFE01F"
+        }
+      },
+      {
+        "name": "شمال بديل 1",
+        "code": {
+          "type": "nec",
+          "value": "0x00FF22DD"
+        }
+      },
+      {
+        "name": "شمال بديل 2",
+        "code": {
+          "type": "nec",
+          "value": "0x00FF728D"
+        }
+      },
+      {
+        "name": "جرّب 2",
+        "code": {
+          "type": "nec",
+          "value": "0x00FF58A7"
+        }
+      },
+      {
+        "name": "جرّب 3",
+        "code": {
+          "type": "nec",
+          "value": "0x00FF5AA5"
+        }
+      },
+      {
+        "name": "جرّب 4",
+        "code": {
+          "type": "nec",
+          "value": "0x00FF7A85"
+        }
+      },
+      {
+        "name": "جرّب 5",
+        "code": {
+          "type": "nec",
+          "value": "0x00FFC23D"
+        }
+      },
+      {
+        "name": "جرّب 6",
+        "code": {
+          "type": "nec",
+          "value": "0x00FFE21D"
+        }
+      },
+      {
+        "name": "جرّب 7",
+        "code": {
+          "type": "nec",
+          "value": "0x00FFD22D"
+        }
+      },
+      {
+        "name": "جرّب 8",
+        "code": {
+          "type": "nec",
+          "value": "0x00FFF20D"
+        }
+      },
+      {
+        "name": "جرّب 9",
+        "code": {
+          "type": "nec",
+          "value": "0x00FF6897"
+        }
+      },
+      {
+        "name": "جرّب 10",
+        "code": {
+          "type": "nec",
+          "value": "0x00FFC03F"
+        }
+      },
+      {
+        "name": "جرّب 11",
+        "code": {
+          "type": "nec",
+          "value": "0x00FF20DF"
+        }
+      },
+      {
+        "name": "جرّب 12",
+        "code": {
+          "type": "nec",
+          "value": "0x00FF30CF"
+        }
+      },
+      {
+        "name": "جرّب 13",
+        "code": {
+          "type": "nec",
+          "value": "0x00FF08F7"
+        }
+      },
+      {
+        "name": "جرّب 14",
+        "code": {
+          "type": "nec",
+          "value": "0x00FF48B7"
+        }
+      },
+      {
+        "name": "جرّب 15",
+        "code": {
+          "type": "nec",
+          "value": "0x00FF28D7"
+        }
+      },
+      {
+        "name": "جرّب 16",
+        "code": {
+          "type": "nec",
+          "value": "0x00FFE817"
+        }
+      },
+      {
+        "name": "جرّب 17",
+        "code": {
+          "type": "nec",
+          "value": "0x00FF18E7"
+        }
+      },
+      {
+        "name": "جرّب 18",
+        "code": {
+          "type": "nec",
+          "value": "0x00FFD827"
+        }
+      },
+      {
+        "name": "جرّب 19",
+        "code": {
+          "type": "nec",
+          "value": "0x00FF38C7"
+        }
+      },
+      {
+        "name": "جرّب 20",
+        "code": {
+          "type": "nec",
+          "value": "0x00FFF807"
+        }
+      },
+      {
+        "name": "جرّب 21",
+        "code": {
+          "type": "nec",
+          "value": "0x00FF827D"
+        }
+      },
+      {
+        "name": "جرّب 22",
+        "code": {
+          "type": "nec",
+          "value": "0x00FFA25D"
+        }
+      },
+      {
+        "name": "جرّب 23",
+        "code": {
+          "type": "nec",
+          "value": "0x00FF12ED"
+        }
+      },
+      {
+        "name": "جرّب 24",
+        "code": {
+          "type": "nec",
+          "value": "0x00FF926D"
+        }
+      },
+      {
+        "name": "جرّب 25",
+        "code": {
+          "type": "nec",
+          "value": "0x00FFB24D"
+        }
+      },
+      {
+        "name": "جرّب 26",
+        "code": {
+          "type": "nec",
+          "value": "0x00FF8A75"
+        }
+      },
+      {
+        "name": "جرّب 27",
+        "code": {
+          "type": "nec",
+          "value": "0x00FF4AB5"
+        }
+      },
+      {
+        "name": "جرّب 28",
+        "code": {
+          "type": "nec",
+          "value": "0x00FFAA55"
+        }
+      },
+      {
+        "name": "جرّب 29",
+        "code": {
+          "type": "nec",
+          "value": "0x00FF6A95"
+        }
+      },
+      {
+        "name": "جرّب 30",
+        "code": {
+          "type": "nec",
+          "value": "0x00FF9A65"
+        }
+      },
+      {
+        "name": "جرّب 1",
+        "code": {
+          "type": "nec",
+          "value": "0x00FF50AF"
+        }
+      }
+    ],
+    "address": 255,
+    "names": {
+      "CH_UP": "+10",
+      "CH_DOWN": "−10"
+    }
+  }
+}

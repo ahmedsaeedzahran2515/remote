@@ -227,4 +227,22 @@
     <string name="wifi_not_gms">الجهاز ده مش بيتكلم بروتوكول G-MScreen.</string>
     <string name="wifi_full">الريسيفر متوصل بأجهزة كتير. اقفل G-MScreen من الموبايلات التانية.</string>
     <string name="wifi_lost">الاتصال بالريسيفر اتقطع.</string>
+    <string name="model_ready_note">الريموت ده طلع من تجربة على جهاز S4+ NEW V7 واحد. أغلبه مجرّب، وفيه أزرار لسه محتاجة تجربة، وممكن ميشتغلش على نسخة تانية.</string>
+    <string name="model_ready">استخدم ريموت S4+ الجاهز</string>
+    <string name="model_search_anyway">ابحث عن كود تاني</string>
+    <string name="extras_hint">اضغط أي زر لتجربته. لو عرفت شغلته، ادخل «تعديل الأزرار» وحطه في مكانه.</string>
+    <string name="extras_edit">اضغط زر، واختار مكانه على الريموت.</string>
+    <string name="edit_title">تعديل الأزرار</string>
+    <string name="edit_body">اضغط أي زر لتغيير كوده أو مكانه أو اسمه. الضغط هنا مش بيبعت حاجة للريسيفر.</string>
+    <string name="edit_done">خلصت التعديل</string>
+    <string name="edit_try">ابعت الكود للتجربة</string>
+    <string name="edit_swap">بدّل مكانه مع زر تاني</string>
+    <string name="edit_swap_pick">اختار الزر اللي هيبدّل معاه.</string>
+    <string name="edit_copy">خليه يعمل زي زر تاني</string>
+    <string name="edit_copy_pick">اختار الزر اللي هياخد كوده.</string>
+    <string name="edit_search">دوّر على كود بالمعالج</string>
+    <string name="edit_clear">شيل الكود من الزر</string>
+    <string name="edit_name">اسم على الزر (اختياري)</string>
+    <string name="edit_old_name">%1$s القديم</string>
+    <string name="edit_extra_pick">حط الكود ده على:</string>
 </resources>

@@ -227,4 +227,22 @@
     <string name="wifi_not_gms">This device does not speak G-MScreen.</string>
     <string name="wifi_full">The receiver has too many connections. Close G-MScreen on other phones.</string>
     <string name="wifi_lost">The connection to the receiver was lost.</string>
+    <string name="model_ready_note">This remote comes from trials on a single S4+ NEW V7. Most of it was tried, some buttons still need a trial, and it may not work on another version.</string>
+    <string name="model_ready">Use the ready S4+ remote</string>
+    <string name="model_search_anyway">Search for another code</string>
+    <string name="extras_hint">Press a button to try it. Once you know what it does, open Edit buttons and put it in its place.</string>
+    <string name="extras_edit">Press a button, then choose its place on the remote.</string>
+    <string name="edit_title">Edit buttons</string>
+    <string name="edit_body">Press any button to change its code, place or name. Nothing is sent to the receiver here.</string>
+    <string name="edit_done">Done editing</string>
+    <string name="edit_try">Send the code to try it</string>
+    <string name="edit_swap">Swap with another button</string>
+    <string name="edit_swap_pick">Choose the button to swap with.</string>
+    <string name="edit_copy">Make it do the same as another button</string>
+    <string name="edit_copy_pick">Choose the button whose code it takes.</string>
+    <string name="edit_search">Look for a code in the wizard</string>
+    <string name="edit_clear">Remove the code from the button</string>
+    <string name="edit_name">Name on the button (optional)</string>
+    <string name="edit_old_name">Old %1$s</string>
+    <string name="edit_extra_pick">Put this code on:</string>
 </resources>

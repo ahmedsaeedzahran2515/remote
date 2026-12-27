@@ -4,6 +4,7 @@
 | --- | --- | --- | --- |
 | `matrix_ir_codes.json` | مرفق من صاحب التطبيق | نعم، كما هو | طلب صاحب التطبيق. المجموعات الست فيه مأخوذة من مجلد `IR_Plus` في Flipper-IRDB (شوف الملاحظة تحت) |
 | [Flipper-IRDB](https://github.com/Lucaslhm/Flipper-IRDB) | CC0-1.0 | جزئيًا | الـ README يستثني كل ما أضيف قبل commit [`2319685`](https://github.com/Lucaslhm/Flipper-IRDB/commit/2319685f2cbf0cd3f809609622cade14d24fb819). دخلت فقط ملفات الستالايت والـ DVB الجديدة بعده |
+| `s4plus_remote.json` | تجربة صاحب التطبيق على جهازه | نعم | أماكن 2 و0 والقائمة وخروج ورجوع والألوان وباقي الأزرار المستنتجة مأخوذة من مقارنة ترتيب الأزرار بملف Hantarex في مجلد `IR_Plus` (شوف الملاحظة تحت)، بعنوان مختلف |
 | [irdb](https://github.com/probonopd/irdb) | [irdb License](https://github.com/probonopd/irdb/blob/master/LICENSE.md) | لا، حتى الآن | الرخصة تشترط **قبل** الاستخدام فتح issue لإبلاغ المشروع، وتوفير حتى 3 نسخ مجانية عند الطلب. هذا قرار صاحب التطبيق |
 | [lirc-remotes](https://github.com/probonopd/lirc-remotes) | لا يوجد ملف رخصة | لا | استخدم في وقت البناء فقط للتحقق من تصحيح بايتات `IR_Plus` (جهاز Starsat 120)، ولم يُنسخ منه شيء |
 | [tv-remote](https://github.com/EngineerAhmedAbass/tv-remote) | لا يوجد ملف رخصة | لا يوجد كود منسوخ | مرجع لوصف بروتوكول G-MScreen فقط. التنفيذ هنا مكتوب من جديد |

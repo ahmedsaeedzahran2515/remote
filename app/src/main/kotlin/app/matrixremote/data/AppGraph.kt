@@ -3,9 +3,12 @@ package app.matrixremote.data
 import android.content.Context
 import android.os.SystemClock
 import app.matrixremote.ir.CodeDatabase
+import app.matrixremote.ir.ImportResult
+import app.matrixremote.ir.Importers
 import app.matrixremote.ir.IrSender
 import app.matrixremote.ir.IrTransmitter
 import app.matrixremote.ir.MatrixFile
+import app.matrixremote.ir.Profile
 import app.matrixremote.ir.SatelliteFile
 import app.matrixremote.ir.ScanPlan
 import app.matrixremote.ir.SentRecord
@@ -49,6 +52,10 @@ class AppGraph(val context: Context, val transmitter: IrTransmitter, storeDir: S
             LoadedCodes(db, ScanPlan.build(db))
         }
         .stateIn(scope, SharingStarted.Eagerly, null)
+
+    /** الريموت الجاهز لـ S4+. يُقرأ بنفس كود الاستيراد وفحوصاته. */
+    fun readyS4Plus(): Profile =
+        (Importers.import(asset("s4plus_remote.json"), "s4plus_remote.json") as ImportResult.ProfileSuccess).profile
 
     private fun asset(name: String) = context.assets.open(name).bufferedReader().use { it.readText() }
 

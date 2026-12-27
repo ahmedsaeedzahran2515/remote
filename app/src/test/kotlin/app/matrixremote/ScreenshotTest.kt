@@ -34,13 +34,14 @@ import kotlin.test.assertTrue
 class ScreenshotTest {
     @get:Rule val rule = createEmptyComposeRule()
 
-    private fun shoot(name: String, settings: Settings, steps: () -> Unit = {}) {
+    private fun shoot(name: String, settings: Settings, ready: Boolean = false, steps: () -> Unit = {}) {
         val app = ApplicationProvider.getApplicationContext<MatrixApp>()
         val graph = AppGraph(app, FakeIrTransmitter(), "shot-" + UUID.randomUUID())
         runBlocking {
             val set = graph.codes.filterNotNull().first().db.remotes.first()
             graph.stores.app.updateData {
-                AppData(settings, listOf(Profile.from(set, "a", if (settings.language == Language.AR) "ريموت الصالة" else "Living room", null, 0x0202)), "a", true)
+                if (ready) AppData(settings, listOf(graph.readyS4Plus()), null, true)
+                else AppData(settings, listOf(Profile.from(set, "a", if (settings.language == Language.AR) "ريموت الصالة" else "Living room", null, 0x0202)), "a", true)
             }
         }
         app.replaceGraph(graph)
@@ -70,6 +71,12 @@ class ScreenshotTest {
 
     @Test @Config(qualifiers = "w400dp-h1500dp-xhdpi")
     fun remoteEnglishDark() = shoot("remote_en_dark", Settings(Language.EN, ThemeMode.DARK))
+
+    @Test @Config(qualifiers = "w400dp-h1900dp-xhdpi")
+    fun readyRemote() = shoot("ready_s4plus", Settings(theme = ThemeMode.DARK), ready = true)
+
+    @Test @Config(qualifiers = "w400dp-h1900dp-xhdpi")
+    fun editing() = shoot("editing", Settings(theme = ThemeMode.DARK), ready = true) { open("edit_start") }
 
     @Test @Config(qualifiers = "w320dp-h480dp-hdpi")
     fun smallScreenLargeFont() {
