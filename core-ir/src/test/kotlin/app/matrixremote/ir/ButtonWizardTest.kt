@@ -54,4 +54,12 @@ class ButtonWizardTest {
         assertTrue(s.done)
         assertEquals(s, ButtonWizard.assign(s, Button.OK))
     }
+
+    @Test fun `undo gives a moved button back to its earlier command`() {
+        val first = ButtonWizard.assign(start, Button.MUTE)
+        val moved = ButtonWizard.assign(first, Button.MUTE)
+        assertEquals(mapOf(start.commands[1] to Button.MUTE), moved.assigned)
+        assertEquals(first.assigned, ButtonWizard.undo(moved).assigned)
+        assertEquals(emptyMap(), ButtonWizard.undo(ButtonWizard.undo(moved)).assigned)
+    }
 }

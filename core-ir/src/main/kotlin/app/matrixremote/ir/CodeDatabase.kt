@@ -161,6 +161,13 @@ class CodeDatabase(
     imported: List<RemoteSet> = emptyList(),
 ) {
     /** مجموعات الملف المرفق أولًا، ثم المستورد من المستخدم، ثم باقي القاعدة. */
+    /**
+     * موديلات الملف، ومعها S4+ الذي لم يذكره الملف. اختيار الموديل للعرض والتقرير فقط ولا يغير البحث.
+     */
+    val models: List<MatrixModel> = matrix.models.flatMap { m ->
+        if (m.model == "S4" && matrix.models.none { it.model == "S4+" }) listOf(m, MatrixModel("S4+")) else listOf(m)
+    }
+
     val remotes: List<RemoteSet> = matrix.remotes.map(::toSet) + imported + satellite.remotes.map(::toSet)
 
     private val labels: Map<IrCode, List<LabelledSource>> = buildMap<IrCode, MutableList<LabelledSource>> {

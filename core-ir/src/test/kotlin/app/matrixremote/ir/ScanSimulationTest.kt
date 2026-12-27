@@ -22,68 +22,11 @@ class ScanSimulationTest {
     private val plan = TestData.plan
     private val engine = ScanEngine(plan)
 
-    private inner class Sim(val scope: TestScope, val rx: VirtualReceiver, start: ScanState) {
-        val tx = FakeIrTransmitter(onTransmit = { rx.receive(it) })
-        val sender = IrSender(tx, StandardTestDispatcher(scope.testScheduler), { scope.currentTime })
-        var saved: String = ""
-        val phases = mutableListOf<ScanPhase>()
-        val runner = ScanRunner(engine, start, { c, hz -> sender.send(c, hz) }, { saved = Json.encodeToString(it) })
-
-        fun CoroutineScope.runnerJob() = launch { runner.run() }
-
-        /** يعيش مع البحث حتى نهايته. [reactionMs] تأخير يد المستخدم. */
-        suspend fun play(reactionMs: Long = 600, onPhase: (ScanState) -> Boolean = { true }): ScanPhase {
-            var seenAtStep = rx.reactions
-            var handled = rx.reactions
-            var stepSince = scope.currentTime
-            var last: ScanPhase? = null
-            while (true) {
-                val s = runner.state.value
-                val p = s.phase
-                if (p != last) {
-                    phases += p
-                    last = p
-                    stepSince = scope.currentTime
-                    if (!onPhase(s)) return p
-                }
-                when (p) {
-                    ScanPhase.Sending, ScanPhase.BatchPause -> if (rx.reactions > handled) {
-                        delay(reactionMs)
-                        handled = rx.reactions
-                        runner.submit(ScanEvent.Responded)
-                    }
-                    ScanPhase.AskBatch -> {
-                        delay(300)
-                        runner.submit(if (rx.reactions > handled) ScanEvent.Responded else ScanEvent.NoResponse)
-                        handled = rx.reactions
-                    }
-                    ScanPhase.NarrowReady -> {
-                        seenAtStep = rx.reactions
-                        runner.submit(ScanEvent.Continue)
-                    }
-                    ScanPhase.NarrowAsk -> {
-                        delay(300)
-                        runner.submit(if (rx.reactions > seenAtStep) ScanEvent.Responded else ScanEvent.NoResponse)
-                        handled = rx.reactions
-                    }
-                    is ScanPhase.LevelGate, ScanPhase.PowerGate, ScanPhase.NotConfirmed, is ScanPhase.Failed -> {
-                        if (rx.reactions > handled && p !is ScanPhase.Failed && p != ScanPhase.NotConfirmed) {
-                            handled = rx.reactions
-                            runner.submit(ScanEvent.Responded)
-                        } else runner.submit(ScanEvent.Continue)
-                    }
-                    is ScanPhase.Found, ScanPhase.Exhausted -> return p
-                    else -> Unit
-                }
-                delay(20)
-                check(scope.currentTime - stepSince < 600_000) { "stuck in $p" }
-            }
-        }
-    }
+    private fun Sim(scope: TestScope, rx: VirtualReceiver, start: ScanState) = ScanSim(engine, scope, rx, start)
 
     private fun sim(
         rx: VirtualReceiver, mode: ScanMode, level: Int = 1, reactionMs: Long = 600,
-        check: Sim.(ScanPhase) -> Unit,
+        check: ScanSim.(ScanPhase) -> Unit,
     ) = runTest(timeout = 3.minutes) {
         val sim = Sim(this, rx, engine.initial(mode, level = level))
         val job = with(sim) { backgroundScope.runnerJob() }

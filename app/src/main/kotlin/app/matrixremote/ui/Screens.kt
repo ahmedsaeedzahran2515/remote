@@ -102,7 +102,7 @@ fun WelcomeScreen(app: AppViewModel, onNext: () -> Unit, onSkip: () -> Unit) = P
 fun ModelScreen(app: AppViewModel, onBack: () -> Unit, onHelp: () -> Unit, onPick: (String?) -> Unit) {
     val codes by app.codes.collectAsStateWithLifecycle()
     var picked by rememberSaveable { mutableStateOf<String?>(null) }
-    val models = codes?.db?.matrix?.models.orEmpty()
+    val models = codes?.db?.models.orEmpty()
     Page(stringResource(R.string.model_title), onBack) {
         Note(stringResource(R.string.model_body))
         Primary(stringResource(R.string.model_unknown), Modifier.testTag("model_unknown")) { onPick(null) }
@@ -111,7 +111,7 @@ fun ModelScreen(app: AppViewModel, onBack: () -> Unit, onHelp: () -> Unit, onPic
             // أسماء مثل "إضافي: GL5050" فيها كلمة من الملف وليست من اسم الجهاز.
             FilterChip(
                 picked == m.model, { picked = m.model }, { Text(m.model.substringAfter(": "), Modifier.padding(vertical = 12.dp)) },
-                Modifier.fillMaxWidth(),
+                Modifier.fillMaxWidth().testTag("model_${m.model}"),
             )
             if (picked == m.model) Block {
                 m.board?.let { Note(stringResource(R.string.model_board, it)) }
@@ -121,7 +121,7 @@ fun ModelScreen(app: AppViewModel, onBack: () -> Unit, onHelp: () -> Unit, onPic
                     Text(stringResource(R.string.model_bluetooth), color = MaterialTheme.colorScheme.error)
                     Secondary(stringResource(R.string.next_steps), onClick = onHelp)
                 }
-                Primary(stringResource(R.string.model_go)) { onPick(m.model.substringAfter(": ")) }
+                Primary(stringResource(R.string.model_go), Modifier.testTag("model_go")) { onPick(m.model.substringAfter(": ")) }
             }
         }
     }

@@ -12,6 +12,8 @@ data class WizardState(
     /** لكل أمر جُرّب: الزر الذي اختاره المستخدم. الأوامر المتخطاة غير موجودة هنا. */
     val assigned: Map<Int, Button> = emptyMap(),
     val powerApproved: Boolean = false,
+    /** أمر نُقل إليه زر، والأمر الذي كان عليه الزر قبله. يستخدمه التراجع. */
+    val movedFrom: Map<Int, Int> = emptyMap(),
 ) {
     val done: Boolean get() = index >= commands.size
     val needsPowerApproval: Boolean get() = !done && index >= powerFrom && !powerApproved
@@ -36,7 +38,12 @@ object ButtonWizard {
     fun assign(s: WizardState, button: Button): WizardState {
         val cmd = s.current ?: return s
         // الزر الواحد له كود واحد: آخر اختيار يحل محل السابق.
-        return s.copy(index = s.index + 1, assigned = s.assigned.filterValues { it != button } + (cmd to button))
+        val before = s.assigned.entries.firstOrNull { it.value == button }?.key
+        return s.copy(
+            index = s.index + 1,
+            assigned = s.assigned.filterValues { it != button } + (cmd to button),
+            movedFrom = if (before != null) s.movedFrom + (cmd to before) else s.movedFrom,
+        )
     }
 
     fun skip(s: WizardState): WizardState = if (s.done) s else s.copy(index = s.index + 1)
@@ -44,7 +51,11 @@ object ButtonWizard {
     fun undo(s: WizardState): WizardState {
         if (s.index == 0) return s
         val i = s.index - 1
-        return s.copy(index = i, assigned = s.assigned - s.commands[i])
+        val cmd = s.commands[i]
+        val button = s.assigned[cmd]
+        val before = s.movedFrom[cmd]
+        val restored = if (button != null && before != null) mapOf(before to button) else emptyMap()
+        return s.copy(index = i, assigned = s.assigned - cmd + restored, movedFrom = s.movedFrom - cmd)
     }
 
     fun approvePower(s: WizardState): WizardState = s.copy(powerApproved = true)

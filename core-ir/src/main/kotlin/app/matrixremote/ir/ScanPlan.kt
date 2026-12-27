@@ -70,7 +70,9 @@ class ScanPlan(val levels: List<ScanLevel>) {
             // 6: باقي أوامر A,~A، وكل ما عُرف أنه Power في آخر القائمة خلف تنبيه منفصل.
             val normal = (0..255).filter { it !in db.powerCommands }
             val main = add(inverse.asSequence().flatMap { a -> normal.map { IrCode.Nec(a, it) } })
-            val tail = add(inverse.asSequence().flatMap { a -> (0..255).map { IrCode.Nec(a, it) } }, allowPower = true)
+            val tail = add(inverse.asSequence().flatMap { a -> (0..255).map { IrCode.Nec(a, it) } }, allowPower = true) +
+                // ما أُجّل من المستويات السابقة لأن مصدرًا سماه Power، وعنوانه ليس A,~A.
+                add(menu.asSequence().flatMap { c -> (variants + firstBytes.map { it shl 8 or it }).map { IrCode.Nec(it, c) } }, allowPower = true)
             level(main, tail)
             return ScanPlan(levels)
         }

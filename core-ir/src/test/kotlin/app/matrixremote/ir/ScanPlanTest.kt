@@ -73,6 +73,20 @@ class ScanPlanTest {
         assertTrue(l6.codes.drop(tail).all { (it as IrCode.Nec).command in db.powerCommands })
     }
 
+    @Test fun `no menu candidate is dropped, power-named ones wait for the last gate`() {
+        val covered = upTo(6)
+        val grid = (inverse + (0..255).map { it shl 8 or it } + db.knownAddresses.flatMap(ScanPlan::addressVariants))
+            .flatMap { a -> db.menuCommands.map { IrCode.Nec(a, it) } }
+        assertEquals(emptyList(), grid.filter { it !in covered }.map { it.describe() })
+
+        // ملف مستورد يسمي كود MENU محتملًا Power: يتأجل للآخر ولا يضيع.
+        val named = IrCode.Nec(0x3535, db.menuCommands.first())
+        val extra = RemoteSet("x", "x", "u", "", "", CodeDatabase.entriesOf(listOf("Power" to named)))
+        val p2 = ScanPlan.build(CodeDatabase(TestData.matrix, TestData.satellite, listOf(extra)))
+        val at = p2.codes(0, p2.size).indexOf(named)
+        assertTrue(at >= p2.levels[5].powerTail!!, "$at")
+    }
+
     @Test fun `plan is stable, and changes when the user imports a remote`() {
         assertEquals(plan.fingerprint, ScanPlan.build(db).fingerprint)
         val extra = RemoteSet("x", "x", "u", "", "", CodeDatabase.entriesOf(listOf("Menu" to nec(0x123408F7))))

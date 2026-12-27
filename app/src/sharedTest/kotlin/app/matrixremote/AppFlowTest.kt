@@ -20,8 +20,12 @@ import app.matrixremote.ir.Button
 import app.matrixremote.ir.FakeIrTransmitter
 import app.matrixremote.ir.IrCode
 import app.matrixremote.ir.Nec
+import app.matrixremote.ir.ScanPhase
+import app.matrixremote.ir.ScanPlan
 import app.matrixremote.ir.VirtualReceiver
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Before
@@ -38,14 +42,19 @@ class AppFlowTest {
     @get:Rule val rule = createEmptyComposeRule()
 
     private val menu = IrCode.Nec(0x10EF, 0x70)
-    private val receiver = VirtualReceiver(menu.address, menu.command)
+    private var receiver = VirtualReceiver(menu.address, menu.command)
     private val tx = FakeIrTransmitter(onTransmit = { receiver.receive(it) })
     private lateinit var graph: AppGraph
     private var scenario: ActivityScenario<MainActivity>? = null
 
-    @Before fun setUp() {
+    private lateinit var storeDir: String
+
+    @Before fun setUp() = newGraph()
+
+    private fun newGraph() {
         val app = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as MatrixApp
-        graph = AppGraph(app, tx, "test-" + UUID.randomUUID())
+        storeDir = "test-" + UUID.randomUUID()
+        graph = AppGraph(app, tx, storeDir)
         app.replaceGraph(graph)
     }
 
@@ -92,18 +101,23 @@ class AppFlowTest {
     }
 
     /** مستخدم يجيب بصدق حتى يظهر الكود النهائي. */
-    private fun answerUntilFound(onStep: (Int) -> Unit = {}) {
-        var seen = 0
+    private fun answerUntilFound(seenAtStart: Int = 0, onStep: (Int) -> Unit = {}) {
+        var seen = seenAtStart
         repeat(40) { step ->
             val tag = await("found_continue", "ready", "no")
             onStep(step)
             when (tag) {
                 "found_continue" -> return
-                "ready" -> { seen = receiver.reactions; click("ready") }
+                "ready" -> {
+                    seen = receiver.reactions
+                    click("ready")
+                    until { !exists("ready") }
+                }
                 "no" -> {
                     val reacted = receiver.reactions > seen
                     seen = receiver.reactions
                     click(if (reacted) "responded" else "no")
+                    until { !exists("no") }
                 }
             }
         }
@@ -135,6 +149,94 @@ class AppFlowTest {
         click("wizard_target")
         await("btn_MUTE")
         until { runBlocking { Button.MUTE in graph.stores.app.data.first().active!!.allButtons } }
+    }
+
+    /** يحاكي قتل العملية: كل ما في الذاكرة يضيع، ولا يبقى إلا ما كُتب على القرص. */
+    private fun killAndReopen() {
+        scenario!!.close()
+        val app = graph.context as MatrixApp
+        runBlocking { graph.scope.coroutineContext.job.cancelAndJoin() }
+        graph = AppGraph(app, tx, storeDir)
+        app.replaceGraph(graph)
+        launch()
+    }
+
+    @Test fun everyS4ModelAndUnknownRunTheSameFullSearch() {
+        val runs = mutableListOf<Pair<String, List<IrCode>>>()
+        for (model in listOf(null, "S4", "S4+", "S4 V4", "S4 V5", "S4 V7")) {
+            newGraph()
+            tx.sent.clear()
+            launch()
+            click("welcome_next")
+            if (model == null) click("model_unknown") else {
+                click("model_$model")
+                click("model_go")
+            }
+            click("mode_step")
+            click("scan_start")
+            await("no")
+            // بصمة الخطة تشمل كل كود بترتيبه في المستويات الستة.
+            val state = runBlocking { graph.stores.scan.data.first { it.state?.phase == ScanPhase.Ready && it.state.fingerprint != "" }.state!! }
+            assertEquals(model, runBlocking { graph.stores.app.data.first().model })
+            assertEquals(ScanPlan.build(graph.codes.value!!.db).fingerprint, state.fingerprint)
+            runs += state.fingerprint to tx.sentCodes()
+            scenario!!.close()
+        }
+        assertEquals(1, runs.toSet().size, "$runs")
+        assertEquals(16, runs[0].second.size)
+    }
+
+    @Test fun killedDuringScanContinuesAndFindsTheCode() {
+        launch()
+        click("welcome_next")
+        click("model_unknown")
+        click("mode_step")
+        // كود في الدفعة الثانية: الأولى بلا استجابة، والتطبيق انقفل قبل الرد على الثانية.
+        val target = runBlocking { graph.codes.first { it != null }!!.plan.codeAt(20) as IrCode.Nec }
+        receiver = VirtualReceiver(target.address, target.command)
+        click("scan_start")
+        await("no")
+        assertEquals(0, receiver.reactions)
+        click("no")
+        until { receiver.reactions > 0 && tx.sent.size == 32 }
+        await("no")
+        killAndReopen()
+        click("home_scan")
+        click("model_unknown")
+        val before = tx.sent.size
+        click("scan_resume")
+        until { tx.sent.size > before }
+        // يكمل من أول الدفعة التي لم يُجب عنها، لا من أول البحث.
+        assertEquals(tx.sentCodes()[16], tx.sentCodes()[before])
+        answerUntilFound(seenAtStart = 1)
+        rule.onNodeWithTag("found_continue").performScrollTo().assertIsDisplayed()
+        val saved = runBlocking { graph.stores.scan.data.first { it.state?.phase is ScanPhase.Found }.state!! }
+        assertEquals(ScanPhase.Found(target), saved.phase)
+    }
+
+    @Test fun wizardFillsMissingButtonAndItSurvivesReopening() {
+        startStepScan()
+        answerUntilFound()
+        click("found_continue")
+        click("choose_astra_dvb2")
+        clickFixed("save_profile")
+        await("btn_MUTE")
+        assertTrue(Button.MUTE !in runBlocking { graph.stores.app.data.first().active!!.allButtons })
+        click("btn_MUTE")
+        click("wizard_send")
+        until { tx.sent.isNotEmpty() && tx.sentCodes().last() != menu }
+        val learned = tx.sentCodes().last()
+        click("wizard_target")
+        await("btn_MUTE")
+        until { runBlocking { Button.MUTE in graph.stores.app.data.first().active!!.allButtons } }
+
+        killAndReopen()
+        await("btn_MUTE")
+        val before = tx.sent.size
+        click("btn_MUTE")
+        until { tx.sent.size > before }
+        assertEquals(learned, tx.sentCodes().last())
+        assertEquals(0x10EF, (learned as IrCode.Nec).address)
     }
 
     @Test fun rotationDuringScanKeepsGoing() {
