@@ -1,0 +1,59 @@
+#!/usr/bin/env bash
+# يشغل اختبارات الواجهة على emulator، ثم يثبت نسخة release (بعد R8) ويفتحها ويتنقل فيها فعلًا.
+set -euo pipefail
+apks=$1
+out=emulator-out
+mkdir -p "$out"
+pkg=app.matrixremote
+
+echo "== اختبارات الواجهة"
+adb install -r "$(find "$apks" -name app-debug.apk)"
+adb install -r "$(find "$apks" -name app-debug-androidTest.apk)"
+adb shell am instrument -w -r "$pkg.debug.test/androidx.test.runner.AndroidJUnitRunner" | tee "$out/instrumentation.txt"
+grep -q '^OK (' "$out/instrumentation.txt"
+
+echo "== نسخة release"
+adb install -r "$(find "$apks/apk" -name '*.apk')"
+adb logcat -c
+adb shell am start -W -n "$pkg/.MainActivity"
+
+dump() {
+  adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
+  adb shell cat /sdcard/ui.xml 2>/dev/null || true
+}
+# ينتظر عنصرًا بالـ testTag. مع "tap" يضغطه، ويمرر الشاشة لو العنصر تحت.
+find_tag() {
+  local tag=$1 action=${2:-wait} xml bounds
+  for i in $(seq 1 25); do
+    xml=$(dump)
+    bounds=$(grep -oE "resource-id=\"$tag\"[^>]*bounds=\"\[[0-9]+,[0-9]+\]\[[0-9]+,[0-9]+\]\"" <<<"$xml" | grep -oE '\[[0-9,]+\]\[[0-9,]+\]"$' | tr -c '0-9\n' ' ' | head -1 || true)
+    if [ -n "$bounds" ]; then
+      read -r x1 y1 x2 y2 <<<"$bounds"
+      if [ "$action" = tap ]; then adb shell input tap $(((x1 + x2) / 2)) $(((y1 + y2) / 2)); fi
+      echo "ok: $tag"
+      return 0
+    fi
+    if [ $((i % 4)) = 0 ]; then adb shell input swipe 300 700 300 300 300; fi
+    sleep 1
+  done
+  echo "لم يظهر: $tag"
+  dump > "$out/missing_$tag.xml"
+  return 1
+}
+check() {
+  find_tag no_ir              # الـ emulator بلا IR، فلازم تظهر الشاشة المخصصة
+  find_tag skip tap
+  find_tag home_scan tap
+  find_tag model_unknown tap
+  find_tag level_6            # يثبت أن ملفات JSON والخطة تعمل بعد R8
+  adb exec-out screencap -p > "$out/release_scan.png"
+}
+status=0
+check || status=1
+adb logcat -d > "$out/logcat.txt"
+if grep -A20 'FATAL EXCEPTION' "$out/logcat.txt" | grep -q "$pkg"; then
+  grep -A30 'FATAL EXCEPTION' "$out/logcat.txt"
+  status=1
+fi
+adb shell pidof "$pkg" || status=1
+exit $status
