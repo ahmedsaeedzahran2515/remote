@@ -2,12 +2,13 @@ package app.matrixremote.wifi
 
 import app.matrixremote.ir.Button
 import app.matrixremote.ir.WifiSpec
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -21,6 +22,7 @@ import java.net.InetSocketAddress
 import java.net.Socket
 import java.net.SocketTimeoutException
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicBoolean
 
 data class GmsInfo(val model: String, val platform: Int, val full: Boolean, val json: Boolean)
 
@@ -95,14 +97,21 @@ class GmsClient(private val spec: WifiSpec, private val io: CoroutineDispatcher 
     suspend fun run(host: String, port: Int = spec.controlTcp, onConnected: (GmsInfo) -> Unit): Nothing = coroutineScope {
         val s = Socket()
         // إغلاق الـ socket هو الطريقة الوحيدة لإيقاف قراءة معلقة عند الإلغاء.
-        val closer = launch { try { awaitCancellation() } finally { s.closeQuietly() } }
+        val cancelled = AtomicBoolean()
+        // UNDISPATCHED: لو وصل الإلغاء قبل أن يبدأ، لن يُغلق الـ socket أبدًا.
+        val closer = launch(start = CoroutineStart.UNDISPATCHED) {
+            try {
+                awaitCancellation()
+            } finally {
+                cancelled.set(true)
+                s.closeQuietly()
+            }
+        }
         try {
             withContext(io) {
-                // الإلغاء يغلق الـ socket، فنفرق بينه وبين انقطاع حقيقي بـ ensureActive في كل catch.
                 try {
                     s.connect(InetSocketAddress(host, port), CONNECT_MS)
                 } catch (e: IOException) {
-                    ensureActive()
                     throw GmsException(GmsError.UNREACHABLE, e)
                 }
                 s.tcpNoDelay = true
@@ -113,7 +122,6 @@ class GmsClient(private val spec: WifiSpec, private val io: CoroutineDispatcher 
                     s.getOutputStream().write(GmsProtocol.frame(GmsProtocol.login(UUID.randomUUID().toString())))
                     input.readFully(packet)
                 } catch (e: IOException) {
-                    ensureActive()
                     throw GmsException(GmsError.NOT_GMS, e)
                 }
                 val i = GmsProtocol.parseInfo(packet) ?: throw GmsException(GmsError.NOT_GMS)
@@ -135,13 +143,15 @@ class GmsClient(private val spec: WifiSpec, private val io: CoroutineDispatcher 
                         val n = input.read(sink)
                     } while (n >= 0)
                 } catch (e: IOException) {
-                    ensureActive()
                     throw GmsException(GmsError.LOST, e)
                 } finally {
                     heartbeat.cancel()
                 }
                 throw GmsException(GmsError.LOST)
             }
+        } catch (e: IOException) {
+            // الإلغاء يغلق الـ socket، وقد يظهر ذلك كخطأ (ومنه GmsException) قبل أن يصل الإلغاء لكود الاتصال.
+            throw if (cancelled.get()) CancellationException("closed by user") else e
         } finally {
             socket = null
             info = null

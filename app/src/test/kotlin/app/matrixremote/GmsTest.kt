@@ -11,6 +11,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Test
@@ -89,6 +90,30 @@ class GmsTest {
             val text = withTimeout(5_000) { got.await() }
             assertEquals(GmsProtocol.key(1040, 6, json), text)
             withTimeout(5_000) { job.cancelAndJoin() }
+        }
+    }
+
+    /** المستخدم قفل الاتصال بنفسه: لا يجوز أن يظهر كانقطاع. السباق نادر، فنكرره. */
+    @Test fun cancellingIsNeverReportedAsAFailure() = runBlocking {
+        repeat(400) {
+            val server = server { s ->
+                readFrame(DataInputStream(s.getInputStream()))
+                s.getOutputStream().write(packet())
+                s.getInputStream().read()
+            }
+            val connected = CompletableDeferred<GmsInfo>()
+            var failure: GmsException? = null
+            val job = launch(Dispatchers.Default) {
+                try {
+                    GmsClient(spec).run("127.0.0.1", server.localPort) { connected.complete(it) }
+                } catch (e: GmsException) {
+                    failure = e
+                }
+            }
+            withTimeout(5_000) { connected.await() }
+            withTimeout(5_000) { job.cancelAndJoin() }
+            server.close()
+            assertNull(failure, "round $it")
         }
     }
 
