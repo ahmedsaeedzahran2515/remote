@@ -7,6 +7,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.matrixremote.ir.Button
 import app.matrixremote.ir.ButtonWizard
+import app.matrixremote.ir.DeviceKind
 import app.matrixremote.ir.ExtraCode
 import app.matrixremote.ir.ImportError
 import app.matrixremote.ir.ImportResult
@@ -115,8 +116,17 @@ class AppViewModel(private val graph: AppGraph) : ViewModel() {
         d.copy(profiles = left, activeId = if (d.activeId == id) left.firstOrNull()?.id else d.activeId)
     }
 
-    fun saveSetAsProfile(set: RemoteSet, name: String = set.name) =
-        addProfile(Profile.from(set, newId(), name, data.value?.model, null))
+    /** [kind] فارغ مع الملفات المستوردة: ملف بأزرار تنقل أو أرقام يُعرض كريموت كامل، وغيره كشبكة أزرار. */
+    fun saveSetAsProfile(set: RemoteSet, name: String = set.name, kind: DeviceKind? = null) {
+        val buttons = set.entries.mapNotNull { it.button }
+        val k = kind ?: if (buttons.any { it == Button.OK || it == Button.MENU || it in Button.digits }) DeviceKind.RECEIVER else DeviceKind.OTHER
+        addProfile(Profile.from(set, newId(), name, null, null, k))
+    }
+
+    // ---------- المكتبة ----------
+
+    suspend fun brands(kind: DeviceKind): List<String> = withContext(Dispatchers.IO) { graph.brands(kind) }
+    suspend fun remotes(kind: DeviceKind, brand: String): List<RemoteSet> = withContext(Dispatchers.IO) { graph.remotes(kind, brand) }
 
     // ---------- الاستيراد ----------
 
@@ -184,13 +194,16 @@ data class ScanUi(val state: ScanState, val codes: LoadedCodes, val running: Boo
 class ScanViewModel(private val graph: AppGraph) : ViewModel() {
     val hasEmitter: Boolean = graph.transmitter.hasEmitter()
     private val runner = MutableStateFlow<ScanRunner?>(null)
-    private val idle = MutableStateFlow<ScanState?>(null)
+
+    /** مكان البحث ومعه نوع الجهاز الذي يخصه. */
+    private val idle = MutableStateFlow<Pair<DeviceKind, ScanState>?>(null)
+    private val places = mutableMapOf<DeviceKind, ScanState>()
     private val speed = MutableStateFlow(ScanRunner.DEFAULT_MS_PER_CODE)
     private var job: Job? = null
 
     @OptIn(ExperimentalCoroutinesApi::class)
     val ui: StateFlow<ScanUi?> = runner.flatMapLatest { r ->
-        if (r == null) combine(idle, graph.codes, speed) { s, c, ms -> if (s != null && c != null) ScanUi(s, c, false, ms) else null }
+        if (r == null) combine(idle, graph.codes, speed) { s, c, ms -> if (s != null && s.first == c?.kind) ScanUi(s.second, c, false, ms) else null }
         else combine(r.state, graph.codes, r.msPerCode) { s, c, ms -> c?.let { ScanUi(s, it, true, ms) } }
     }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
@@ -198,28 +211,40 @@ class ScanViewModel(private val graph: AppGraph) : ViewModel() {
         viewModelScope.launch {
             val saved = graph.stores.scan.data.first()
             speed.value = saved.msPerCode
-            // عند استيراد أكواد جديدة تتغير الخطة، فنعيد ضبط الحالة عليها.
+            // تتغير الخطة مع نوع الجهاز أو مع استيراد أكواد جديدة، فنعيد ضبط الحالة عليها.
             graph.codes.filterNotNull().collect { codes ->
                 if (runner.value == null) {
                     val engine = ScanEngine(codes.plan)
-                    idle.value = (idle.value ?: saved.state)?.let(engine::restore) ?: engine.initial(ScanMode.FAST)
+                    setPlace(codes.kind, (places[codes.kind] ?: saved.stateOf(codes.kind))?.let(engine::restore) ?: engine.initial(ScanMode.FAST))
                 }
             }
         }
+    }
+
+    private fun setPlace(kind: DeviceKind, s: ScanState) {
+        places[kind] = s
+        idle.value = kind to s
+    }
+
+    /** ينقل البحث لنوع جهاز آخر. مكان البحث في كل نوع محفوظ لوحده. */
+    fun open(kind: DeviceKind) {
+        if (graph.scanKind.value == kind) return
+        stop()
+        graph.scanKind.value = kind
     }
 
     /** يبدأ بحثًا جديدًا من [level]. */
     fun startFresh(level: Int, mode: ScanMode, carrierHz: Int?) {
         val codes = graph.codes.value ?: return
         stop()
-        val old = idle.value
+        val old = places[codes.kind]
         if (old != null && old.position > 0) remember(old, codes, "stopped")
         launchWith(codes, ScanEngine(codes.plan).initial(mode, carrierHz, level))
     }
 
     fun resume() {
         val codes = graph.codes.value ?: return
-        val s = idle.value ?: return
+        val s = places[codes.kind] ?: return
         if (job?.isActive == true) return
         launchWith(codes, ScanEngine(codes.plan).restore(s))
     }
@@ -229,7 +254,7 @@ class ScanViewModel(private val graph: AppGraph) : ViewModel() {
             ScanEngine(codes.plan), state,
             send = { c, hz -> graph.sender.send(c, hz) },
             persist = { s ->
-                graph.stores.scan.updateData { it.copy(state = s, msPerCode = runner.value?.msPerCode?.value ?: it.msPerCode) }
+                graph.stores.scan.updateData { it.with(codes.kind, s).copy(msPerCode = runner.value?.msPerCode?.value ?: it.msPerCode) }
                 if (s.phase == ScanPhase.Exhausted) remember(s, codes, "exhausted")
                 if (s.phase is ScanPhase.Found) remember(s, codes, "found")
             },
@@ -251,10 +276,10 @@ class ScanViewModel(private val graph: AppGraph) : ViewModel() {
         val codes = graph.codes.value ?: return
         val s = ScanEngine(codes.plan).suspend(r.state.value)
         speed.value = r.msPerCode.value
-        idle.value = s
+        setPlace(codes.kind, s)
         runner.value = null
         // scope التطبيق حتى يكتمل الحفظ لو أُغلقت الشاشة.
-        graph.scope.launch { graph.stores.scan.updateData { it.copy(state = s, msPerCode = speed.value) } }
+        graph.scope.launch { graph.stores.scan.updateData { it.with(codes.kind, s).copy(msPerCode = speed.value) } }
     }
 
     private fun remember(s: ScanState, codes: LoadedCodes, outcome: String) {
@@ -276,20 +301,20 @@ class ScanViewModel(private val graph: AppGraph) : ViewModel() {
         stop()
         val codes = graph.codes.value ?: return
         val s = ScanEngine(codes.plan).initial(ScanMode.FAST)
-        idle.value = s
-        graph.scope.launch { graph.stores.scan.updateData { it.copy(state = s) } }
+        setPlace(codes.kind, s)
+        graph.scope.launch { graph.stores.scan.updateData { it.with(codes.kind, s) } }
     }
 
     override fun onCleared() = stop()
 
     companion object {
         /** بروفايل من مجموعة اختارها المستخدم، أو بروفايل فيه الكود المكتشف فقط. */
-        fun profileFor(set: RemoteSet?, found: IrCode, foundButton: Button?, name: String, model: String?, extraName: String): Profile {
+        fun profileFor(set: RemoteSet?, found: IrCode, foundButton: Button?, name: String, model: String?, extraName: String, kind: DeviceKind): Profile {
             val address = (found as? IrCode.Nec)?.address
             val base = if (set != null) {
-                Profile.from(set, AppViewModel.newId(), name, model, address)
+                Profile.from(set, AppViewModel.newId(), name, model, address, kind)
             } else {
-                Profile(AppViewModel.newId(), name, model, extraName, "", address = address)
+                Profile(AppViewModel.newId(), name, model, extraName, "", address = address, kind = kind)
             }
             val known = base.buttons.values + base.extras.map { it.code }
             return when {
@@ -305,14 +330,17 @@ class ScanViewModel(private val graph: AppGraph) : ViewModel() {
 class WizardViewModel(private val graph: AppGraph, private val profileId: String) : ViewModel() {
     val profile: StateFlow<Profile?> = combine(graph.stores.app.data, flowOf(profileId)) { d, id -> d.profiles.firstOrNull { it.id == id } }
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
-    val codes: StateFlow<LoadedCodes?> get() = graph.codes
+    private val _codes = MutableStateFlow<LoadedCodes?>(null)
+    val codes: StateFlow<LoadedCodes?> = _codes.asStateFlow()
 
     private val _error = MutableStateFlow<IrErrorKind?>(null)
     val error: StateFlow<IrErrorKind?> = _error.asStateFlow()
 
     init {
         viewModelScope.launch {
-            val db = graph.codes.filterNotNull().first().db
+            val loaded = graph.codesFor(profile.filterNotNull().first().kind)
+            _codes.value = loaded
+            val db = loaded.db
             edit { p ->
                 val address = p.wizardAddress
                 if (p.wizard != null || address == null) p
@@ -344,7 +372,7 @@ class WizardViewModel(private val graph: AppGraph, private val profileId: String
     /** يعيد القائمة من أولها مع الاحتفاظ بما تم تسميته. */
     fun restart() {
         viewModelScope.launch {
-            val db = graph.codes.filterNotNull().first().db
+            val db = codes.filterNotNull().first().db
             edit { p ->
                 val address = p.wizardAddress ?: return@edit p
                 val buttons = p.allButtons
@@ -376,7 +404,7 @@ class WifiViewModel(private val graph: AppGraph) : ViewModel() {
 
     fun search() = run(WifiUi.Searching) {
         _found.value = emptyMap()
-        val spec = graph.codes.filterNotNull().first().db.matrix.wifi
+        val spec = withContext(Dispatchers.IO) { graph.matrix.wifi }
         val wifi = graph.context.applicationContext.getSystemService(android.content.Context.WIFI_SERVICE) as? WifiManager
         val lock = wifi?.createMulticastLock("matrix-remote-discovery")
         try {
@@ -389,7 +417,7 @@ class WifiViewModel(private val graph: AppGraph) : ViewModel() {
     }
 
     fun connect(host: String) = run(WifiUi.Connecting(host)) {
-        val spec = graph.codes.filterNotNull().first().db.matrix.wifi
+        val spec = withContext(Dispatchers.IO) { graph.matrix.wifi }
         val c = GmsClient(spec)
         client = c
         c.run(host) { _ui.value = WifiUi.Connected(host, it) }

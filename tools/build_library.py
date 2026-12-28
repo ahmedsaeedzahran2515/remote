@@ -49,6 +49,8 @@ def entry(path, text, base):
         return None
     name = pretty(parts[-1])
     brand = pretty(parts[1]) if len(parts) > 2 else name.split(" ")[0]
+    if brand.lower().replace(" ", "") in ("unknown", "brandunknown", "unknownbrand"):
+        brand = "Other"
     # اسم الملف غالبًا "ماركة موديل".
     model = re.sub(rf"^{re.escape(brand)}[ -]*", "", name, flags=re.I) or name
     return {"kind": kind, "brand": brand, "model": model, "source": base + path.replace(" ", "%20"), "ir": clean(text)}

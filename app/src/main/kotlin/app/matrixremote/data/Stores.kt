@@ -6,6 +6,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.core.DataStoreFactory
 import androidx.datastore.core.Serializer
 import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
+import app.matrixremote.ir.DeviceKind
 import app.matrixremote.ir.Profile
 import app.matrixremote.ir.RemoteSet
 import app.matrixremote.ir.ScanRunner
@@ -22,12 +23,16 @@ import java.io.OutputStream
 @Serializable
 enum class Language { AR, EN }
 
+/** لغة الموبايل حتى يختار المستخدم. القيمة المبدئية لا تُكتب في الملف، فتتبع الموبايل لو اتغير. */
+fun phoneLanguage(): Language =
+    if (android.content.res.Resources.getSystem().configuration.locales[0].language == "ar") Language.AR else Language.EN
+
 @Serializable
 enum class ThemeMode { SYSTEM, LIGHT, DARK }
 
 @Serializable
 data class Settings(
-    val language: Language = Language.AR,
+    val language: Language = phoneLanguage(),
     val theme: ThemeMode = ThemeMode.SYSTEM,
     val haptics: Boolean = true,
     val fullFrameRepeat: Boolean = false,
@@ -54,7 +59,12 @@ data class ScanData(
     val state: ScanState? = null,
     val msPerCode: Double = ScanRunner.DEFAULT_MS_PER_CODE,
     val history: List<ScanSummary> = emptyList(),
-)
+    /** [state] للريسيفر كما كان دائمًا، وهنا مكان البحث لكل نوع آخر. */
+    val others: Map<DeviceKind, ScanState> = emptyMap(),
+) {
+    fun stateOf(kind: DeviceKind): ScanState? = if (kind == DeviceKind.RECEIVER) state else others[kind]
+    fun with(kind: DeviceKind, s: ScanState): ScanData = if (kind == DeviceKind.RECEIVER) copy(state = s) else copy(others = others + (kind to s))
+}
 
 private class JsonSerializer<T>(private val serializer: KSerializer<T>, override val defaultValue: T) : Serializer<T> {
     private val json = Json { ignoreUnknownKeys = true }

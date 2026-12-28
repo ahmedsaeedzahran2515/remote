@@ -3,12 +3,16 @@ package app.matrixremote.data
 import android.content.Context
 import android.os.SystemClock
 import app.matrixremote.ir.CodeDatabase
+import app.matrixremote.ir.CodeEntry
+import app.matrixremote.ir.DeviceKind
+import app.matrixremote.ir.DeviceLibrary
 import app.matrixremote.ir.ImportResult
 import app.matrixremote.ir.Importers
 import app.matrixremote.ir.IrSender
 import app.matrixremote.ir.IrTransmitter
 import app.matrixremote.ir.MatrixFile
 import app.matrixremote.ir.Profile
+import app.matrixremote.ir.RemoteSet
 import app.matrixremote.ir.SatelliteFile
 import app.matrixremote.ir.ScanPlan
 import app.matrixremote.ir.SentRecord
@@ -19,11 +23,15 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.withContext
 
-class LoadedCodes(val db: CodeDatabase, val plan: ScanPlan)
+/** قاعدة أكواد وخطة بحث لنوع جهاز واحد. */
+class LoadedCodes(val kind: DeviceKind, val db: CodeDatabase, val plan: ScanPlan)
 
 class AppGraph(val context: Context, val transmitter: IrTransmitter, storeDir: String = "datastore") {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -45,13 +53,47 @@ class AppGraph(val context: Context, val transmitter: IrTransmitter, storeDir: S
         MatrixFile.parse(asset("matrix_ir_codes.json")) to SatelliteFile.parse(asset("satellite_db.json"))
     }
 
+    val matrix: MatrixFile by lazy { bundled.first }
+
+    /** تُقرأ عند أول استخدام، بعيدًا عن الـ main thread. */
+    val library: DeviceLibrary by lazy { DeviceLibrary.parse(asset("device_library.json")) }
+
+    private val s4Plus by lazy {
+        val p = readyS4Plus()
+        RemoteSet("s4plus", p.name, p.source, "", "", p.buttons.map { (b, c) -> CodeEntry(b.key, b, c) })
+    }
+
+    /** نوع الجهاز الذي يخصه البحث الحالي. */
+    val scanKind = MutableStateFlow(DeviceKind.RECEIVER)
+
     /** null حتى يكتمل التحميل. يعاد بناؤه عند استيراد أكواد جديدة. */
-    val codes: StateFlow<LoadedCodes?> = stores.imports.data
-        .map { imported ->
-            val db = CodeDatabase(bundled.first, bundled.second, imported)
-            LoadedCodes(db, ScanPlan.build(db))
-        }
+    val codes: StateFlow<LoadedCodes?> = combine(stores.imports.data, scanKind) { imported, kind -> load(kind, imported) }
         .stateIn(scope, SharingStarted.Eagerly, null)
+
+    private fun load(kind: DeviceKind, imported: List<RemoteSet>): LoadedCodes {
+        if (kind == DeviceKind.RECEIVER) {
+            val db = CodeDatabase(bundled.first, bundled.second, imported, verified = listOf(s4Plus))
+            return LoadedCodes(kind, db, ScanPlan.build(db))
+        }
+        val sets = library.sets(kind)
+        val db = CodeDatabase(bundled.first, bundled.second, imported, device = sets)
+        return LoadedCodes(kind, db, ScanPlan.buildFor(kind, db, sets, imported))
+    }
+
+    /** قاعدة نوع معين حتى لو البحث الحالي لنوع آخر. */
+    suspend fun codesFor(kind: DeviceKind): LoadedCodes =
+        codes.filterNotNull().first().takeIf { it.kind == kind } ?: withContext(Dispatchers.Default) { load(kind, stores.imports.data.first()) }
+
+    /** ماركات نوع معين. الريسيفر يجمع المكتبة مع ملف ماتريكس. */
+    fun brands(kind: DeviceKind): List<String> {
+        val own = if (kind == DeviceKind.RECEIVER) matrix.remotes.map { it.brand } else emptyList()
+        return (own + library.brands(kind)).distinctBy { it.lowercase() }.sortedWith(compareBy({ it == "Other" }, { it.lowercase() }))
+    }
+
+    fun remotes(kind: DeviceKind, brand: String): List<RemoteSet> {
+        val own = if (kind == DeviceKind.RECEIVER) matrix.remotes.filter { it.brand.equals(brand, true) }.map(CodeDatabase::toSet) else emptyList()
+        return own + library.brands(kind).filter { it.equals(brand, true) }.flatMap { library.sets(kind, it) }
+    }
 
     /** الريموت الجاهز لـ S4+. يُقرأ بنفس كود الاستيراد وفحوصاته. */
     fun readyS4Plus(): Profile =

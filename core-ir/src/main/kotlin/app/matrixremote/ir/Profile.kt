@@ -22,6 +22,8 @@ data class Profile(
     val wizard: WizardState? = null,
     /** أسماء يكتبها المستخدم على الأزرار بدل الاسم الأصلي. */
     val names: Map<Button, String> = emptyMap(),
+    /** البروفايلات الأقدم كلها ريسيفرات. */
+    val kind: DeviceKind = DeviceKind.RECEIVER,
 ) {
     /** عنوان المعالج: المكتشف، أو عنوان أغلب الأزرار في بروفايل مستورد. */
     val wizardAddress: Int?
@@ -73,11 +75,11 @@ data class Profile(
     companion object {
         const val MAX_NAME = 14
 
-        fun from(set: RemoteSet, id: String, name: String, model: String?, address: Int?) = Profile(
+        fun from(set: RemoteSet, id: String, name: String, model: String?, address: Int?, kind: DeviceKind = DeviceKind.RECEIVER) = Profile(
             id = id, name = name, model = model, source = set.source, confidence = set.confidence,
             buttons = set.entries.filter { it.button != null }.associate { it.button!! to it.code },
-            extras = set.entries.filter { it.button == null && it.label != null }.map { ExtraCode(it.label!!, it.code) },
-            address = address,
+            extras = set.entries.filter { it.button == null && it.label != null }.map { ExtraCode(it.label!!.replace('_', ' '), it.code) },
+            address = address, kind = kind,
         )
     }
 }

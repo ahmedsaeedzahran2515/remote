@@ -156,7 +156,10 @@ data class RemoteSet(
 
     /** لجهاز بلا قائمة (مروحة أو تكييف): أي زر مسمى ليس Power. */
     fun deviceTestEntry(isPower: (IrCode) -> Boolean): CodeEntry? = testEntry(Button.deviceTestOrder, isPower)
-        ?: entries.firstOrNull { it.label != null && !isPower(it.code) && !Button.looksLikePower(it.label) }
+        ?: entries.firstOrNull {
+            // لا نشغّل تسخينًا بدون قصد من المستخدم.
+            it.label != null && !isPower(it.code) && !Button.looksLikePower(it.label) && !it.label.contains("heat", ignoreCase = true)
+        }
 }
 
 data class LabelledSource(val label: String, val source: String)

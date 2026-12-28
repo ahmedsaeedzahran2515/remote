@@ -49,50 +49,90 @@ class ScreenshotTest {
             rule.waitUntil(20_000) { rule.onAllNodes(hasTestTag("btn_OK")).fetchSemanticsNodes().isNotEmpty() }
             steps()
             rule.waitForIdle()
-            s.onActivity { a ->
-                val v = a.window.decorView
-                val b = Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888)
-                v.draw(android.graphics.Canvas(b))
-                val f = File("build/screenshots/$name.png").apply { parentFile!!.mkdirs() }
-                f.outputStream().use { assertTrue(b.compress(Bitmap.CompressFormat.PNG, 100, it)) }
-                assertTrue(v.visibility == View.VISIBLE && f.length() > 5_000)
-            }
+            save(s, name)
         }
     }
 
+    private fun save(s: ActivityScenario<MainActivity>, name: String) = s.onActivity { a ->
+        val v = a.window.decorView
+        val b = Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888)
+        v.draw(android.graphics.Canvas(b))
+        val f = File("build/screenshots/$name.png").apply { parentFile!!.mkdirs() }
+        f.outputStream().use { assertTrue(b.compress(Bitmap.CompressFormat.PNG, 100, it)) }
+        assertTrue(v.visibility == View.VISIBLE && f.length() > 5_000)
+    }
+
+    private fun wait(tag: String) = rule.waitUntil(20_000) { rule.onAllNodes(hasTestTag(tag)).fetchSemanticsNodes().isNotEmpty() }
+
     private fun open(vararg tags: String) = tags.forEach {
         rule.waitUntil(20_000) { rule.onAllNodes(hasTestTag(it)).fetchSemanticsNodes().isNotEmpty() }
-        rule.onNodeWithTag(it).apply { if (!it.startsWith("open_") || it == "open_diagnostics") performScrollTo() }.performClick()
+        rule.onNodeWithTag(it).apply { if (it != "edit_start" && it != "open_settings" && it != "open_profiles") performScrollTo() }.performClick()
         rule.waitForIdle()
     }
 
     @Test @Config(qualifiers = "w400dp-h1500dp-xhdpi")
-    fun remoteArabicLight() = shoot("remote_ar_light", Settings(theme = ThemeMode.LIGHT))
+    fun remoteArabicLight() = shoot("remote_ar_light", Settings(Language.AR, theme = ThemeMode.LIGHT))
 
     @Test @Config(qualifiers = "w400dp-h1500dp-xhdpi")
     fun remoteEnglishDark() = shoot("remote_en_dark", Settings(Language.EN, ThemeMode.DARK))
 
     @Test @Config(qualifiers = "w400dp-h1900dp-xhdpi")
-    fun readyRemote() = shoot("ready_s4plus", Settings(theme = ThemeMode.DARK), ready = true)
+    fun readyRemote() = shoot("ready_s4plus", Settings(Language.AR, theme = ThemeMode.DARK), ready = true)
 
     @Test @Config(qualifiers = "w400dp-h1900dp-xhdpi")
-    fun editing() = shoot("editing", Settings(theme = ThemeMode.DARK), ready = true) { open("edit_start") }
+    fun editing() = shoot("editing", Settings(Language.AR, theme = ThemeMode.DARK), ready = true) { open("edit_start") }
 
     @Test @Config(qualifiers = "w320dp-h480dp-hdpi")
     fun smallScreenLargeFont() {
         RuntimeEnvironment.setFontScale(1.8f)
-        shoot("remote_small_large_font", Settings())
+        shoot("remote_small_large_font", Settings(Language.AR))
     }
 
     @Test @Config(qualifiers = "w400dp-h1600dp-xhdpi")
-    fun scanSetup() = shoot("scan_setup", Settings(theme = ThemeMode.LIGHT)) { open("open_profiles", "new_scan", "model_unknown") }
+    fun scanSetup() = shoot("scan_setup", Settings(Language.AR, theme = ThemeMode.LIGHT)) { open("open_profiles", "add_device", "kind_RECEIVER", "brand_Matrix", "model_unknown") }
 
     @Test @Config(qualifiers = "w400dp-h800dp-xhdpi")
-    fun scanRunning() = shoot("scan_running", Settings(theme = ThemeMode.LIGHT)) { open("open_profiles", "new_scan", "model_unknown", "scan_start") }
+    fun scanRunning() = shoot("scan_running", Settings(Language.AR, theme = ThemeMode.LIGHT)) { open("open_profiles", "add_device", "kind_RECEIVER", "brand_Matrix", "model_unknown", "scan_start") }
 
     @Test @Config(qualifiers = "w400dp-h1000dp-xhdpi")
-    fun wizard() = shoot("wizard", Settings(theme = ThemeMode.LIGHT)) {
-        open("btn_MUTE")
+    fun wizard() = shoot("wizard", Settings(Language.AR, theme = ThemeMode.LIGHT)) {
+        open("btn_PLAY")
         rule.waitUntil(20_000) { rule.onAllNodes(hasTestTag("wizard_send")).fetchSemanticsNodes().isNotEmpty() }
+    }
+
+    private val dark = Settings(Language.AR, ThemeMode.DARK)
+    private val light = Settings(Language.AR, ThemeMode.LIGHT)
+
+    @Test @Config(qualifiers = "w400dp-h860dp-xhdpi")
+    fun addDevice() = shoot("add_device", dark) { open("open_profiles", "add_device") }
+
+    @Test @Config(qualifiers = "w400dp-h860dp-xhdpi")
+    fun brands() = shoot("brands", light) { open("open_profiles", "add_device", "kind_TV"); wait("brand_LG") }
+
+    @Test @Config(qualifiers = "w400dp-h860dp-xhdpi")
+    fun tryRemote() = shoot("try_remote", dark) { open("open_profiles", "add_device", "kind_TV", "brand_Samsung"); wait("try_works") }
+
+    @Test @Config(qualifiers = "w400dp-h900dp-xhdpi")
+    fun tvRemote() = shoot("tv_remote", dark) { open("open_profiles", "add_device", "kind_TV", "brand_Samsung", "try_works") }
+
+    @Test @Config(qualifiers = "w400dp-h900dp-xhdpi")
+    fun acRemote() = shoot("ac_remote", light) { open("open_profiles", "add_device", "kind_AC", "brand_Toshiba", "try_works") }
+
+    @Test @Config(qualifiers = "w400dp-h860dp-xhdpi")
+    fun devices() = shoot("devices", dark) { open("open_profiles", "add_device", "kind_AC", "brand_Toshiba", "try_works", "open_profiles") }
+
+    @Test @Config(qualifiers = "w400dp-h1300dp-xhdpi")
+    fun settings() = shoot("settings", light) { open("open_settings") }
+
+    @Test @Config(qualifiers = "w400dp-h860dp-xhdpi")
+    fun welcome() {
+        val app = ApplicationProvider.getApplicationContext<MatrixApp>()
+        val graph = AppGraph(app, FakeIrTransmitter(), "shot-" + UUID.randomUUID())
+        runBlocking { graph.stores.app.updateData { AppData(dark) } }
+        app.replaceGraph(graph)
+        ActivityScenario.launch(MainActivity::class.java).use { s ->
+            wait("welcome_next")
+            save(s, "welcome")
+        }
     }
 }

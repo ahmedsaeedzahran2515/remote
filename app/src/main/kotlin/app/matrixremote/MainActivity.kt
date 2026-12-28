@@ -1,5 +1,6 @@
 package app.matrixremote
 
+import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -7,6 +8,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -21,17 +23,23 @@ import app.matrixremote.data.AppViewModel
 import app.matrixremote.data.ScanViewModel
 import app.matrixremote.data.WifiViewModel
 import app.matrixremote.data.WizardViewModel
+import app.matrixremote.ir.DeviceKind
 import app.matrixremote.ir.ScanPhase
+import app.matrixremote.ui.AddDeviceScreen
 import app.matrixremote.ui.AppTheme
+import app.matrixremote.ui.BrandScreen
 import app.matrixremote.ui.ChooseSetScreen
 import app.matrixremote.ui.DiagnosticsScreen
 import app.matrixremote.ui.HelpScreen
 import app.matrixremote.ui.ImportReports
+import app.matrixremote.ui.ImportScreen
+import app.matrixremote.ui.LicensesScreen
 import app.matrixremote.ui.ModelScreen
 import app.matrixremote.ui.ProfilesScreen
 import app.matrixremote.ui.RemoteScreen
 import app.matrixremote.ui.ScanScreen
 import app.matrixremote.ui.SettingsScreen
+import app.matrixremote.ui.TryScreen
 import app.matrixremote.ui.WelcomeScreen
 import app.matrixremote.ui.WifiScreen
 import app.matrixremote.ui.WizardScreen
@@ -48,6 +56,11 @@ class MainActivity : ComponentActivity() {
 private object Route {
     const val HOME = "home"
     const val WELCOME = "welcome"
+    const val ADD = "add"
+    const val BRANDS = "brands"
+    const val TRY = "try"
+    const val IMPORT = "import"
+    const val LICENSES = "licenses"
     const val MODEL = "model"
     const val SCAN = "scan"
     const val CHOOSE = "choose"
@@ -71,60 +84,78 @@ private fun App(graph: AppGraph) {
     fun go(route: String) { path = "$path/$route" }
     fun back() { path = path.substringBeforeLast('/') }
     fun home(then: String? = null) { path = listOfNotNull(Route.HOME, then).joinToString("/") }
+    fun search(kind: DeviceKind) {
+        app.update { it.copy(onboarded = true) }
+        go("${Route.SCAN}|$kind")
+    }
 
     AppTheme(d.settings.language, d.settings.theme) {
         Surface(Modifier.semantics { testTagsAsResourceId = true }) {
             BackHandler(stack.size > 1) { back() }
             val backOrNull: (() -> Unit)? = if (stack.size > 1) ::back else null
             val route = stack.last()
-            when (route.substringBefore('|')) {
+            // route شكله "اسم|نوع الجهاز|قيمة". اسم الماركة مشفّر لأنه قد يحوي "/".
+            val args = route.split('|')
+            val kind = args.getOrNull(1)?.let { a -> DeviceKind.entries.firstOrNull { it.name == a } } ?: DeviceKind.RECEIVER
+            when (args[0]) {
+                Route.ADD -> AddDeviceScreen(app, ::back, onKind = { go("${Route.BRANDS}|$it") }, onImport = { go(Route.IMPORT) })
+                Route.BRANDS -> BrandScreen(
+                    app, kind, ::back, onMatrix = { go(Route.MODEL) }, onBrand = { go("${Route.TRY}|$kind|${Uri.encode(it)}") }, onSearch = { search(kind) },
+                )
+                Route.TRY -> TryScreen(
+                    app, kind, Uri.decode(args[2]), ::back, onSaved = { home() }, onSearch = { search(kind) }, onImport = { go(Route.IMPORT) },
+                )
+                Route.IMPORT -> ImportScreen(app, ::back)
+                Route.LICENSES -> LicensesScreen(::back)
                 Route.WELCOME -> WelcomeScreen(
                     app,
-                    onNext = { go(Route.MODEL) },
+                    onNext = { go(Route.ADD) },
                     onSkip = { app.update { it.copy(onboarded = true) }; home() },
                 )
                 Route.MODEL -> ModelScreen(app, ::back, onHelp = { go(Route.HELP) }, onReady = { app.addReadyS4Plus(); home() }) { model ->
                     app.update { it.copy(model = model, onboarded = true) }
-                    home(Route.SCAN)
+                    home("${Route.SCAN}|${DeviceKind.RECEIVER}")
                 }
-                Route.SCAN -> ScanScreen(scan, ::back, onHelp = { go(Route.HELP) }) { go(Route.CHOOSE) }
+                Route.SCAN -> ScanScreen(scan, kind, ::back, onHelp = { go(Route.HELP) }) { go("${Route.CHOOSE}|$kind") }
                 Route.CHOOSE -> {
                     val ui by scan.ui.collectAsStateWithLifecycle()
-                    val found = (ui?.state?.phase as? ScanPhase.Found)?.code
+                    LaunchedEffect(kind) { scan.open(kind) }
+                    val found = (ui?.takeIf { it.codes.kind == kind }?.state?.phase as? ScanPhase.Found)?.code
                     if (found != null) {
                         ChooseSetScreen(
-                            app, found, ::back,
+                            app, kind, found, ::back,
                             onSaved = { scan.finish(); home() },
                             onSavedToWizard = { id -> scan.finish(); home("${Route.WIZARD}|$id|") },
                         )
                     }
                 }
                 Route.PROFILES -> ProfilesScreen(
-                    app, ::back, onOpen = { home() }, onScan = { go(Route.MODEL) },
+                    app, ::back, onOpen = { home() }, onAdd = { go(Route.ADD) },
                     onWizard = { go("${Route.WIZARD}|$it|") },
                 )
                 Route.SETTINGS -> SettingsScreen(
                     app, ::back, onDiagnostics = { go(Route.DIAGNOSTICS) }, onHelp = { go(Route.HELP) }, onWifi = { go(Route.WIFI) },
+                    onLicenses = { go(Route.LICENSES) },
                 )
                 Route.DIAGNOSTICS -> DiagnosticsScreen(app, ::back)
-                Route.HELP -> HelpScreen(app, ::back, onScan = { home(Route.SCAN) }, onDiagnostics = { go(Route.DIAGNOSTICS) }, onImport = { go(Route.PROFILES) })
+                Route.HELP -> HelpScreen(app, ::back, onScan = { home(Route.ADD) }, onDiagnostics = { go(Route.DIAGNOSTICS) }, onImport = { go(Route.IMPORT) })
                 Route.WIFI -> {
                     val wifi: WifiViewModel = viewModel { WifiViewModel(graph) }
                     WifiScreen(wifi, app, ::back)
                 }
                 Route.WIZARD -> {
-                    val (_, id, target) = route.split('|')
+                    val (_, id, target) = args
                     val vm: WizardViewModel = viewModel(key = "wizard-$id") { WizardViewModel(graph, id) }
                     WizardScreen(vm, app, target.ifEmpty { null }, ::back)
                 }
                 else -> RemoteScreen(
                     app, backOrNull,
                     onProfiles = { go(Route.PROFILES) }, onSettings = { go(Route.SETTINGS) },
-                    onScan = { go(if (d.model == null) Route.MODEL else Route.SCAN) },
+                    onAdd = { go(Route.ADD) },
                     onWizard = { id, b -> go("${Route.WIZARD}|$id|${b.key}") },
                 )
             }
-            ImportReports(app)
+            ImportReports(app) { home() }
         }
     }
 }

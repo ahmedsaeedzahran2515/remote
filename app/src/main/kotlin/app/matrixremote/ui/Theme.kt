@@ -5,7 +5,10 @@ import android.content.ContextWrapper
 import android.content.res.Configuration
 import android.content.res.Resources
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Shapes
+import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
@@ -16,33 +19,63 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import app.matrixremote.R
 import app.matrixremote.data.Language
 import app.matrixremote.data.ThemeMode
 import java.util.Locale
 
+// لون العلامة برتقالي الجمر: الأشعة تحت الحمراء. الباقي رمادي هادئ حتى تبقى الأزرار هي الظاهرة.
 private val Light = lightColorScheme(
-    primary = Color(0xFF0E5A66), onPrimary = Color.White,
-    primaryContainer = Color(0xFFC9E7EC), onPrimaryContainer = Color(0xFF062F36),
-    secondary = Color(0xFF8A5300), onSecondary = Color.White,
-    secondaryContainer = Color(0xFFFFDDB3), onSecondaryContainer = Color(0xFF2C1700),
-    background = Color(0xFFF6F7F9), onBackground = Color(0xFF161C1E),
-    surface = Color(0xFFF6F7F9), onSurface = Color(0xFF161C1E),
-    surfaceVariant = Color(0xFFDFE5E8), onSurfaceVariant = Color(0xFF3F484B),
-    surfaceContainer = Color(0xFFFFFFFF), surfaceContainerHigh = Color(0xFFE9EDF0),
-    outline = Color(0xFF6F797C), error = Color(0xFFB3261E),
+    primary = Color(0xFFC2410C), onPrimary = Color.White,
+    primaryContainer = Color(0xFFFFE4D8), onPrimaryContainer = Color(0xFF5B1B03),
+    secondary = Color(0xFF4A5160), onSecondary = Color.White,
+    secondaryContainer = Color(0xFFE2E5EC), onSecondaryContainer = Color(0xFF1C2028),
+    background = Color(0xFFF3F4F7), onBackground = Color(0xFF14161B),
+    surface = Color(0xFFF3F4F7), onSurface = Color(0xFF14161B),
+    surfaceVariant = Color(0xFFE2E5EC), onSurfaceVariant = Color(0xFF555B68),
+    surfaceContainerLowest = Color.White, surfaceContainerLow = Color(0xFFFAFBFC),
+    surfaceContainer = Color(0xFFFFFFFF), surfaceContainerHigh = Color(0xFFE8EAF0), surfaceContainerHighest = Color(0xFFDCDFE7),
+    outline = Color(0xFF8A90A0), outlineVariant = Color(0xFFD3D7E0), error = Color(0xFFB91C1C),
+    errorContainer = Color(0xFFFDE2E2), onErrorContainer = Color(0xFF7F1212),
 )
 
 private val Dark = darkColorScheme(
-    primary = Color(0xFF8AD1DE), onPrimary = Color(0xFF00363F),
-    primaryContainer = Color(0xFF12444E), onPrimaryContainer = Color(0xFFC9E7EC),
-    secondary = Color(0xFFF0B45C), onSecondary = Color(0xFF452B00),
-    secondaryContainer = Color(0xFF5F3E05), onSecondaryContainer = Color(0xFFFFDDB3),
-    background = Color(0xFF0F1416), onBackground = Color(0xFFDFE3E5),
-    surface = Color(0xFF0F1416), onSurface = Color(0xFFDFE3E5),
-    surfaceVariant = Color(0xFF333B3E), onSurfaceVariant = Color(0xFFBFC8CB),
-    surfaceContainer = Color(0xFF1A2124), surfaceContainerHigh = Color(0xFF283034),
-    outline = Color(0xFF899295), error = Color(0xFFFFB4AB),
+    primary = Color(0xFFFF8556), onPrimary = Color(0xFF2E0E02),
+    primaryContainer = Color(0xFF43200F), onPrimaryContainer = Color(0xFFFFD9C9),
+    secondary = Color(0xFFBAC1CF), onSecondary = Color(0xFF1C2028),
+    secondaryContainer = Color(0xFF2A2F3A), onSecondaryContainer = Color(0xFFE2E5EC),
+    background = Color(0xFF0C0D11), onBackground = Color(0xFFECEEF3),
+    surface = Color(0xFF0C0D11), onSurface = Color(0xFFECEEF3),
+    surfaceVariant = Color(0xFF2A2F3A), onSurfaceVariant = Color(0xFFA2A9B8),
+    surfaceContainerLowest = Color(0xFF08090C), surfaceContainerLow = Color(0xFF111318),
+    surfaceContainer = Color(0xFF16181F), surfaceContainerHigh = Color(0xFF22252E), surfaceContainerHighest = Color(0xFF2E323D),
+    outline = Color(0xFF6D7484), outlineVariant = Color(0xFF2E323D), error = Color(0xFFFF7B72),
+    errorContainer = Color(0xFF441818), onErrorContainer = Color(0xFFFFDAD6),
+)
+
+private val AppFont = FontFamily(
+    Font(R.font.app_regular, FontWeight.Normal), Font(R.font.app_medium, FontWeight.Medium), Font(R.font.app_semibold, FontWeight.SemiBold),
+)
+
+private fun type(size: Int, line: Int, weight: FontWeight) = TextStyle(fontFamily = AppFont, fontSize = size.sp, lineHeight = line.sp, fontWeight = weight)
+
+private val AppType = Typography(
+    headlineLarge = type(32, 42, FontWeight.SemiBold), headlineMedium = type(26, 36, FontWeight.SemiBold), headlineSmall = type(22, 32, FontWeight.SemiBold),
+    titleLarge = type(20, 30, FontWeight.SemiBold), titleMedium = type(16, 26, FontWeight.SemiBold), titleSmall = type(14, 22, FontWeight.SemiBold),
+    bodyLarge = type(16, 27, FontWeight.Normal), bodyMedium = type(14, 23, FontWeight.Normal), bodySmall = type(12, 19, FontWeight.Normal),
+    labelLarge = type(14, 21, FontWeight.Medium), labelMedium = type(12, 18, FontWeight.Medium), labelSmall = type(11, 16, FontWeight.Medium),
+)
+
+private val AppShapes = Shapes(
+    extraSmall = RoundedCornerShape(10.dp), small = RoundedCornerShape(14.dp), medium = RoundedCornerShape(18.dp),
+    large = RoundedCornerShape(24.dp), extraLarge = RoundedCornerShape(30.dp),
 )
 
 /** يبقي الـ Activity في سلسلة الـ context ويغير الموارد فقط، فتعمل الـ launchers كالمعتاد. */
@@ -70,6 +103,6 @@ fun AppTheme(language: Language, theme: ThemeMode, content: @Composable () -> Un
         LocalConfiguration provides localized.resources.configuration,
         LocalLayoutDirection provides if (language == Language.AR) LayoutDirection.Rtl else LayoutDirection.Ltr,
     ) {
-        MaterialTheme(colorScheme = if (dark) Dark else Light, content = content)
+        MaterialTheme(if (dark) Dark else Light, shapes = AppShapes, typography = AppType, content = content)
     }
 }

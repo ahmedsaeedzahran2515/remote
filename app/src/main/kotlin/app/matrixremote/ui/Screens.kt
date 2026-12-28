@@ -7,7 +7,12 @@ import android.content.Intent
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -15,12 +20,18 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -31,21 +42,31 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import androidx.lifecycle.Lifecycle
@@ -62,6 +83,7 @@ import app.matrixremote.data.WifiViewModel
 import app.matrixremote.data.WizardViewModel
 import app.matrixremote.ir.Button
 import app.matrixremote.ir.ButtonWizard
+import app.matrixremote.ir.DeviceKind
 import app.matrixremote.ir.ExtraCode
 import app.matrixremote.ir.ImportError
 import app.matrixremote.ir.ImportResult
@@ -73,30 +95,31 @@ import app.matrixremote.ir.export
 import app.matrixremote.ir.hex8
 import app.matrixremote.wifi.GmsError
 import app.matrixremote.wifi.GmsProtocol
-import kotlinx.coroutines.delay
 import java.io.File
 import java.io.IOException
+import kotlinx.coroutines.delay
 
 // ---------- أول تشغيل ----------
 
 @Composable
 fun WelcomeScreen(app: AppViewModel, onNext: () -> Unit, onSkip: () -> Unit) = Page(stringResource(R.string.app_name)) {
-    Block {
-        Heading(stringResource(R.string.welcome_title))
-        Note(stringResource(R.string.welcome_body))
+    Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), Arrangement.SpaceEvenly) {
+        for (k in listOf(DeviceKind.TV, DeviceKind.RECEIVER, DeviceKind.AC, DeviceKind.PROJECTOR)) IconTile(k.icon(), size = 60.dp)
     }
+    Text(stringResource(R.string.welcome_title), Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium)
+    Text(stringResource(R.string.welcome_body), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
     Block {
         if (app.hasEmitter) {
             Heading(stringResource(R.string.ir_ok_title))
             Note(stringResource(R.string.ir_ok_body))
-            Primary(stringResource(R.string.next), Modifier.testTag("welcome_next"), onClick = onNext)
         } else {
             Heading(stringResource(R.string.no_ir_title))
             Text(stringResource(R.string.no_ir_body), Modifier.testTag("no_ir"), color = MaterialTheme.colorScheme.error)
             Note(stringResource(R.string.no_ir_options))
         }
-        Secondary(stringResource(if (app.hasEmitter) R.string.skip_setup else R.string.browse_without_ir), Modifier.testTag("skip"), onClick = onSkip)
     }
+    if (app.hasEmitter) Primary(stringResource(R.string.welcome_next), Modifier.testTag("welcome_next"), onClick = onNext)
+    Secondary(stringResource(if (app.hasEmitter) R.string.skip_setup else R.string.browse_without_ir), Modifier.testTag("skip"), onClick = onSkip)
 }
 
 @Composable
@@ -136,50 +159,98 @@ fun ModelScreen(app: AppViewModel, onBack: () -> Unit, onHelp: () -> Unit, onRea
 
 // ---------- الريموت ----------
 
+/** اسم الجهاز الحالي، والضغط عليه يفتح قائمة الأجهزة. */
+@Composable
+private fun DeviceTitle(p: Profile, onClick: () -> Unit) = Row(
+    Modifier.testTag("open_profiles").clip(MaterialTheme.shapes.small)
+        .clickable(onClickLabel = stringResource(R.string.profiles), role = Role.Button, onClick = onClick).heightIn(min = 48.dp).padding(end = 8.dp),
+    Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
+) {
+    Icon(painterResource(p.kind.icon()), null, tint = MaterialTheme.colorScheme.primary)
+    Text(p.name, Modifier.weight(1f, fill = false).semantics { heading() }, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    Icon(painterResource(R.drawable.ic_expand), null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
+/** لمبة الريموت: تنور مع كل إرسال فعلي. تقول "اتبعت" فقط، لأن الأشعة اتجاه واحد ولا نعرف هل الجهاز استلم. */
+@Composable
+private fun SendLed(app: AppViewModel) {
+    val log by app.log.collectAsStateWithLifecycle()
+    val last = log.lastOrNull()
+    var lit by remember { mutableStateOf(false) }
+    var first by remember { mutableStateOf(true) }
+    LaunchedEffect(last) {
+        if (!first && last != null && last.error == null) {
+            lit = true
+            delay(220)
+        }
+        first = false
+        lit = false
+    }
+    val color by animateColorAsState(if (lit) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest, label = "led")
+    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
+        Box(Modifier.size(width = 34.dp, height = 6.dp).background(color, CircleShape))
+        Text(stringResource(R.string.ready_to_send), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun RemoteScreen(
     app: AppViewModel, onBack: (() -> Unit)?, onProfiles: () -> Unit, onSettings: () -> Unit,
-    onScan: () -> Unit, onWizard: (String, Button) -> Unit,
+    onAdd: () -> Unit, onWizard: (String, Button) -> Unit,
 ) {
     val data by app.data.collectAsStateWithLifecycle()
     val error by app.error.collectAsStateWithLifecycle()
     val profile = data?.active
+    var editing by rememberSaveable(profile?.id) { mutableStateOf(false) }
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { app.holdEnd() }
     Page(
-        profile?.name ?: stringResource(R.string.app_name), onBack,
+        stringResource(R.string.app_name), onBack,
+        titleContent = profile?.let { p -> { DeviceTitle(p, onProfiles) } },
         actions = {
-            IconButton(onProfiles, Modifier.testTag("open_profiles")) { Icon(painterResource(R.drawable.ic_list), stringResource(R.string.profiles)) }
-            IconButton(onSettings, Modifier.testTag("open_settings")) { Icon(painterResource(R.drawable.ic_settings), stringResource(R.string.settings)) }
+            if (profile != null) IconButton({ editing = !editing }, Modifier.testTag("edit_start")) {
+                Icon(
+                    painterResource(if (editing) R.drawable.ic_check else R.drawable.ic_edit), stringResource(if (editing) R.string.edit_done else R.string.edit_title),
+                    tint = if (editing) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            IconButton(onSettings, Modifier.testTag("open_settings")) {
+                Icon(painterResource(R.drawable.ic_settings), stringResource(R.string.settings), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
         },
     ) {
-        if (!app.hasEmitter) Text(stringResource(R.string.err_no_emitter), color = MaterialTheme.colorScheme.error)
+        if (!app.hasEmitter) ErrorText(stringResource(R.string.err_no_emitter))
         error?.let {
-            Block {
-                Text(stringResource(it.text()), color = MaterialTheme.colorScheme.error)
-                TextButton(app::clearError) { Text(stringResource(R.string.ok)) }
-            }
+            ErrorText(stringResource(it.text()))
+            TextButton(app::clearError) { Text(stringResource(R.string.ok)) }
         }
         if (profile == null) {
-            Block {
-                Heading(stringResource(R.string.no_profile_title))
-                Note(stringResource(R.string.no_profile_body))
-                Primary(stringResource(R.string.scan_start), Modifier.testTag("home_scan"), onClick = onScan)
-                Secondary(stringResource(R.string.import_title), onClick = onProfiles)
-            }
+            Hero(stringResource(R.string.no_profile_title), stringResource(R.string.no_profile_body))
+            Primary(stringResource(R.string.add_device), Modifier.testTag("home_scan"), onClick = onAdd)
             return@Page
         }
+        val haptics = data?.settings?.haptics != false
+        val profiles = data?.profiles.orEmpty()
+        if (profiles.size > 1 && !editing) Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp),
+        ) {
+            for (p in profiles) FilterChip(
+                p.id == profile.id, { app.update { it.copy(activeId = p.id) } }, { Text(p.name) }, Modifier.testTag("switch_${p.id}"),
+                leadingIcon = { Icon(painterResource(p.kind.icon()), null, Modifier.size(18.dp)) },
+            )
+        }
         val buttons = profile.allButtons
-        var editing by rememberSaveable { mutableStateOf(false) }
         var editKey by rememberSaveable { mutableStateOf<String?>(null) }
         var editExtra by rememberSaveable { mutableStateOf<Int?>(null) }
         if (editing) Block {
             Heading(stringResource(R.string.edit_title))
             Note(stringResource(R.string.edit_body))
             Primary(stringResource(R.string.edit_done), Modifier.testTag("edit_done")) { editing = false }
-        }
-        RemotePad(
-            buttons.keys, data?.settings?.haptics != false,
+        } else SendLed(app)
+        // خارج الريسيفر نعرض الأزرار الموجودة فقط، ففي وضع التعديل يظهر الباقي.
+        val hideMissing = profile.kind != DeviceKind.RECEIVER && !editing
+        if (buttons.isNotEmpty() || !hideMissing) RemotePad(
+            buttons.keys, haptics,
             PadActions(
                 tap = { b -> buttons[b]?.let { app.tap(it) } },
                 holdStart = { b -> buttons[b]?.let { app.holdStart(it) } },
@@ -187,19 +258,20 @@ fun RemoteScreen(
                 missing = { b -> onWizard(profile.id, b) },
                 edit = if (editing) { b -> editKey = b.key } else null,
             ),
-            profile.names,
+            profile.names, hideMissing,
         )
-        if (!editing) {
-            Note(stringResource(R.string.missing_hint))
-            Secondary(stringResource(R.string.edit_title), Modifier.testTag("edit_start")) { editing = true }
-        }
-        if (profile.extras.isNotEmpty()) Block {
-            Heading(stringResource(R.string.extras))
-            Note(stringResource(if (editing) R.string.extras_edit else R.string.extras_hint))
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                profile.extras.forEachIndexed { i, e ->
-                    AssistChip({ if (editing) editExtra = i else app.tap(e.code) }, { Text(e.name) }, Modifier.testTag("extra_$i"))
+        if (!hideMissing && !editing && Button.entries.any { it !in buttons }) Note(stringResource(R.string.missing_hint))
+        if (profile.extras.isNotEmpty()) {
+            val press = { i: Int -> if (editing) editExtra = i else app.tap(profile.extras[i].code) }
+            if (profile.kind == DeviceKind.RECEIVER) Block {
+                Heading(stringResource(R.string.extras))
+                Note(stringResource(if (editing) R.string.extras_edit else R.string.extras_hint))
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    profile.extras.forEachIndexed { i, e -> AssistChip({ press(i) }, { Text(labelText(e.name)) }, Modifier.testTag("extra_$i")) }
                 }
+            } else {
+                if (editing) Note(stringResource(R.string.extras_edit))
+                KeyGrid(profile.extras.map { labelText(it.name) }, haptics, "extra", onTap = press)
             }
         }
         editKey?.let { Button.fromKey(it) }?.let { b ->
@@ -381,46 +453,39 @@ fun WizardScreen(vm: WizardViewModel, app: AppViewModel, target: String?, onBack
 // ---------- البروفايلات والاستيراد ----------
 
 @Composable
-fun ProfilesScreen(app: AppViewModel, onBack: () -> Unit, onOpen: () -> Unit, onScan: () -> Unit, onWizard: (String) -> Unit) {
+fun ProfilesScreen(app: AppViewModel, onBack: () -> Unit, onOpen: () -> Unit, onAdd: () -> Unit, onWizard: (String) -> Unit) {
     val data by app.data.collectAsStateWithLifecycle()
     val context = LocalContext.current
-    var pasted by rememberSaveable { mutableStateOf("") }
+    val failed = stringResource(R.string.share_failed)
     var deleting by rememberSaveable { mutableStateOf<String?>(null) }
     var renaming by rememberSaveable { mutableStateOf<String?>(null) }
-    val open = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
-        if (uris.isNotEmpty()) app.importFiles(context.contentResolver, uris)
-    }
+    var menu by rememberSaveable { mutableStateOf<String?>(null) }
     Page(stringResource(R.string.profiles), onBack) {
-        for (p in data?.profiles.orEmpty()) Block {
-            Heading(p.name)
-            Note(
-                stringResource(R.string.profile_info, p.allButtons.size.toString(), p.source) + "\n" +
-                    stringResource(R.string.confidence, confidenceText(p.confidence)),
-            )
-            Primary(stringResource(R.string.open_remote)) { app.update { it.copy(activeId = p.id) }; onOpen() }
-            Secondary(stringResource(R.string.wizard_title)) { onWizard(p.id) }
-            val failed = stringResource(R.string.share_failed)
-            Secondary(stringResource(R.string.share)) { shareProfile(context, p, failed) }
-            Row {
-                TextButton({ renaming = p.id }) { Text(stringResource(R.string.rename)) }
-                TextButton({ deleting = p.id }) { Text(stringResource(R.string.delete), color = MaterialTheme.colorScheme.error) }
-            }
+        val profiles = data?.profiles.orEmpty()
+        if (profiles.isEmpty()) Note(stringResource(R.string.devices_empty))
+        for (p in profiles) RowItem(
+            p.name, Modifier.testTag("device_${p.id}"), stringResource(R.string.profile_info, p.kind.title(), p.allButtons.size.plus(p.extras.size).toString()),
+            p.kind.icon(), active = p.id == data?.active?.id,
+            trailing = {
+                Box {
+                    IconButton({ menu = p.id }, Modifier.testTag("more_${p.id}")) { Icon(painterResource(R.drawable.ic_more), stringResource(R.string.more, p.name)) }
+                    DropdownMenu(menu == p.id, { menu = null }) {
+                        @Composable
+                        fun Item(text: Int, icon: Int, action: () -> Unit) = DropdownMenuItem(
+                            { Text(stringResource(text)) }, { menu = null; action() }, leadingIcon = { Icon(painterResource(icon), null) },
+                        )
+                        Item(R.string.rename, R.drawable.ic_edit) { renaming = p.id }
+                        Item(R.string.share, R.drawable.ic_share) { shareProfile(context, p, failed) }
+                        if (p.wizardAddress != null) Item(R.string.wizard_title, R.drawable.ic_auto) { onWizard(p.id) }
+                        Item(R.string.delete, R.drawable.ic_delete) { deleting = p.id }
+                    }
+                }
+            },
+        ) {
+            app.update { it.copy(activeId = p.id) }
+            onOpen()
         }
-        Primary(stringResource(R.string.new_scan), Modifier.testTag("new_scan"), onClick = onScan)
-        Block {
-            Heading(stringResource(R.string.import_title))
-            Note(stringResource(R.string.import_body))
-            Secondary(stringResource(R.string.import_file)) { open.launch(arrayOf("*/*")) }
-            OutlinedTextField(
-                pasted, { pasted = it }, Modifier.fillMaxWidth().heightIn(max = 200.dp).testTag("paste"),
-                label = { Text(stringResource(R.string.import_paste)) }, placeholder = { Text("MENU 0x020202FD") },
-                textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace, textDirection = TextDirection.Ltr),
-            )
-            val name = stringResource(R.string.pasted_name)
-            Secondary(stringResource(R.string.import_do), Modifier.testTag("import_do"), enabled = pasted.isNotBlank()) {
-                app.importText(pasted, name)
-            }
-        }
+        Primary(stringResource(R.string.add_device), Modifier.testTag("add_device"), onClick = onAdd)
     }
     deleting?.let { id ->
         AlertDialog(
@@ -466,7 +531,7 @@ private fun shareText(context: Context, fileName: String, type: String, text: St
 
 /** نتيجة آخر استيراد فوق أي شاشة. */
 @Composable
-fun ImportReports(app: AppViewModel) {
+fun ImportReports(app: AppViewModel, onSaved: () -> Unit) {
     val reports by app.reports.collectAsStateWithLifecycle()
     if (reports.isEmpty()) return
     AlertDialog(
@@ -489,6 +554,7 @@ fun ImportReports(app: AppViewModel) {
                                 Secondary(stringResource(R.string.import_save_remote), Modifier.testTag("import_save")) {
                                     app.saveSetAsProfile(set)
                                     app.clearReports()
+                                    onSaved()
                                 }
                             }
                             Note(stringResource(R.string.import_in_search))
@@ -514,43 +580,75 @@ private fun ImportError.text(): Int = when (this) {
 
 // ---------- الإعدادات ----------
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun SettingsScreen(app: AppViewModel, onBack: () -> Unit, onDiagnostics: () -> Unit, onHelp: () -> Unit, onWifi: () -> Unit) {
+fun SettingsScreen(app: AppViewModel, onBack: () -> Unit, onDiagnostics: () -> Unit, onHelp: () -> Unit, onWifi: () -> Unit, onLicenses: () -> Unit) {
     val data by app.data.collectAsStateWithLifecycle()
     val s = data?.settings ?: return
     Page(stringResource(R.string.settings), onBack) {
+        Label(stringResource(R.string.settings_look))
         Block {
             Heading(stringResource(R.string.language))
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(s.language == Language.AR, { app.settings { it.copy(language = Language.AR) } }, { Text("العربية") })
-                FilterChip(s.language == Language.EN, { app.settings { it.copy(language = Language.EN) } }, { Text("English") }, Modifier.testTag("lang_en"))
-            }
+            Choice(listOf(Language.AR to "العربية", Language.EN to "English"), s.language, "lang") { l -> app.settings { it.copy(language = l) } }
             Heading(stringResource(R.string.theme))
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                for ((mode, label) in listOf(ThemeMode.SYSTEM to R.string.theme_system, ThemeMode.LIGHT to R.string.theme_light, ThemeMode.DARK to R.string.theme_dark)) {
-                    FilterChip(s.theme == mode, { app.settings { it.copy(theme = mode) } }, { Text(stringResource(label)) })
-                }
-            }
+            Choice(
+                listOf(ThemeMode.SYSTEM to stringResource(R.string.theme_system), ThemeMode.LIGHT to stringResource(R.string.theme_light), ThemeMode.DARK to stringResource(R.string.theme_dark)),
+                s.theme, "theme",
+            ) { t -> app.settings { it.copy(theme = t) } }
         }
+        Label(stringResource(R.string.settings_control))
         Block {
             Toggle(stringResource(R.string.haptics), null, s.haptics) { v -> app.settings { it.copy(haptics = v) } }
             Toggle(stringResource(R.string.full_repeat), stringResource(R.string.full_repeat_body), s.fullFrameRepeat) { v ->
                 app.settings { it.copy(fullFrameRepeat = v) }
             }
-        }
-        Secondary(stringResource(R.string.diagnostics), Modifier.testTag("open_diagnostics"), onClick = onDiagnostics)
-        Secondary(stringResource(R.string.help_title), onClick = onHelp)
-        Block {
             Toggle(stringResource(R.string.wifi_toggle), stringResource(R.string.wifi_body), s.wifiExperimental) { v ->
                 app.settings { it.copy(wifiExperimental = v) }
             }
-            if (s.wifiExperimental) Secondary(stringResource(R.string.wifi_open), onClick = onWifi)
         }
+        if (s.wifiExperimental) RowItem(stringResource(R.string.wifi_open), icon = R.drawable.ic_wifi, onClick = onWifi)
+        Label(stringResource(R.string.settings_support))
+        RowItem(stringResource(R.string.help_row), body = stringResource(R.string.help_row_body), icon = R.drawable.ic_help, onClick = onHelp)
+        RowItem(stringResource(R.string.diagnostics), Modifier.testTag("open_diagnostics"), stringResource(R.string.diagnostics_body), R.drawable.ic_bug, onClick = onDiagnostics)
+        Label(stringResource(R.string.settings_about))
+        RowItem(stringResource(R.string.licenses), Modifier.testTag("open_licenses"), icon = R.drawable.ic_info, onClick = onLicenses)
         Note(
             stringResource(R.string.about, BuildConfig.VERSION_NAME) +
                 if (BuildConfig.TEST_SIGNED) "\n" + stringResource(R.string.test_build) else "",
         )
+    }
+}
+
+@Composable
+private fun Label(text: String) = Text(
+    text, Modifier.padding(start = 6.dp, top = 8.dp).semantics { heading() }, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary,
+)
+
+/** اختيار واحد من قيم قليلة. */
+@Composable
+private fun <T> Choice(options: List<Pair<T, String>>, value: T, tag: String, onPick: (T) -> Unit) = Row(
+    Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(4.dp).selectableGroup(),
+    Arrangement.spacedBy(4.dp),
+) {
+    for ((v, label) in options) Box(
+        Modifier.weight(1f).clip(MaterialTheme.shapes.small)
+            .background(if (v == value) MaterialTheme.colorScheme.primary else Color.Transparent)
+            .selectable(v == value, role = Role.RadioButton) { onPick(v) }
+            .heightIn(min = 48.dp).padding(horizontal = 6.dp, vertical = 8.dp).testTag("${tag}_${v.toString().lowercase(java.util.Locale.ROOT)}"),
+        Alignment.Center,
+    ) {
+        Text(
+            label, style = MaterialTheme.typography.titleSmall, textAlign = TextAlign.Center,
+            color = if (v == value) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+        )
+    }
+}
+
+@Composable
+fun LicensesScreen(onBack: () -> Unit) = Page(stringResource(R.string.licenses), onBack) {
+    val context = LocalContext.current
+    val text = remember { context.assets.open("licenses.txt").bufferedReader().use { it.readText() } }
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+        SelectionContainer { Text(text, style = MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Ltr)) }
     }
 }
 
@@ -569,14 +667,15 @@ private fun Toggle(title: String, body: String?, value: Boolean, onChange: (Bool
 // ---------- التشخيص والمساعدة ----------
 
 /** تقرير تقني ثابت بالإنجليزية حتى يسهل نسخه وفهمه في أي بلاغ. لا يحوي بيانات شخصية. */
-fun diagnosticsReport(hasEmitter: Boolean, ranges: List<IntRange>?, model: String?, scan: ScanData?, log: List<SentRecord>, planSize: Int?): String =
+fun diagnosticsReport(hasEmitter: Boolean, ranges: List<IntRange>?, model: String?, scan: ScanData?, log: List<SentRecord>, planSize: Int?, kind: DeviceKind? = null): String =
     buildString {
-        appendLine("Matrix Remote ${BuildConfig.VERSION_NAME} (${BuildConfig.BUILD_TYPE})")
+        val state = scan?.stateOf(kind ?: DeviceKind.RECEIVER)
+        appendLine("Remote Control ${BuildConfig.VERSION_NAME} (${BuildConfig.BUILD_TYPE})")
         appendLine("phone: ${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
         appendLine("ir emitter: $hasEmitter")
         appendLine("carriers: ${ranges?.joinToString { "${it.first}-${it.last}Hz" } ?: "not reported"}")
-        appendLine("receiver model: ${model ?: "unknown"}")
-        appendLine("scan: position ${scan?.state?.position ?: 0} of ${planSize ?: "?"}, level ${scan?.state?.level ?: 1}, ${"%.0f".format(java.util.Locale.ROOT, scan?.msPerCode ?: 0.0)}ms/code")
+        appendLine("model: ${model ?: "unknown"}")
+        appendLine("scan: kind ${kind ?: "?"}, position ${state?.position ?: 0} of ${planSize ?: "?"}, level ${state?.level ?: 1}, ${"%.0f".format(java.util.Locale.ROOT, scan?.msPerCode ?: 0.0)}ms/code")
         for (h in scan?.history.orEmpty()) appendLine("  previous: ${h.outcome} at ${h.position} (level ${h.level}, ${h.carrierHz}Hz)")
         appendLine("last sent (oldest first):")
         for (r in log) appendLine("  ${r.atMs} ${r.description} ${r.carrierHz}Hz${r.error?.let { " ERROR $it" }.orEmpty()}")
@@ -588,7 +687,7 @@ private fun report(app: AppViewModel): String {
     val scan by app.scan.collectAsStateWithLifecycle()
     val log by app.log.collectAsStateWithLifecycle()
     val codes by app.codes.collectAsStateWithLifecycle()
-    return diagnosticsReport(app.hasEmitter, app.carrierRanges, data?.model, scan, log, codes?.plan?.size)
+    return diagnosticsReport(app.hasEmitter, app.carrierRanges, data?.model, scan, log, codes?.plan?.size, codes?.kind)
 }
 
 @Composable
@@ -597,9 +696,9 @@ fun DiagnosticsScreen(app: AppViewModel, onBack: () -> Unit) = Page(stringResour
     val context = LocalContext.current
     val failed = stringResource(R.string.share_failed)
     Primary(stringResource(R.string.copy_report), Modifier.testTag("copy_report")) {
-        context.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText("Matrix Remote", text))
+        context.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText("Remote Control", text))
     }
-    Secondary(stringResource(R.string.share_report)) { shareText(context, "matrix_remote_report.txt", "text/plain", text, failed) }
+    Secondary(stringResource(R.string.share_report)) { shareText(context, "remote_control_report.txt", "text/plain", text, failed) }
     Block {
         SelectionContainer {
             Text(

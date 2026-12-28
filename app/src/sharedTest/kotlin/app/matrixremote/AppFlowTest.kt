@@ -17,12 +17,14 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import app.matrixremote.data.AppGraph
 import app.matrixremote.ir.Button
+import app.matrixremote.ir.DeviceKind
 import app.matrixremote.ir.FakeIrTransmitter
 import app.matrixremote.ir.IrCode
 import app.matrixremote.ir.Nec
 import app.matrixremote.ir.ScanPhase
 import app.matrixremote.ir.ScanPlan
 import app.matrixremote.ir.VirtualReceiver
+import app.matrixremote.ir.toSignal
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.job
@@ -92,10 +94,18 @@ class AppFlowTest {
         rule.waitForIdle()
     }
 
+    /** من أول تشغيل أو من الرئيسية إلى موديلات ماتريكس. */
+    private fun openMatrixModels(from: String = "welcome_next") {
+        click(from)
+        click("kind_RECEIVER")
+        click("brand_Matrix")
+    }
+
     private fun startStepScan() {
         launch()
-        click("welcome_next")
+        openMatrixModels()
         click("model_unknown")
+        click("scan_advanced")
         click("mode_step")
         click("scan_start")
     }
@@ -167,11 +177,12 @@ class AppFlowTest {
             newGraph()
             tx.sent.clear()
             launch()
-            click("welcome_next")
+            openMatrixModels()
             if (model == null) click("model_unknown") else {
                 click("model_$model")
                 click("model_go")
             }
+            click("scan_advanced")
             click("mode_step")
             click("scan_start")
             await("no")
@@ -188,8 +199,9 @@ class AppFlowTest {
 
     @Test fun killedDuringScanContinuesAndFindsTheCode() {
         launch()
-        click("welcome_next")
+        openMatrixModels()
         click("model_unknown")
+        click("scan_advanced")
         click("mode_step")
         // كود في الدفعة الثانية: الأولى بلا استجابة، والتطبيق انقفل قبل الرد على الثانية.
         val target = runBlocking { graph.codes.first { it != null }!!.plan.codeAt(20) as IrCode.Nec }
@@ -201,7 +213,7 @@ class AppFlowTest {
         until { receiver.reactions > 0 && tx.sent.size == 32 }
         await("no")
         killAndReopen()
-        click("home_scan")
+        openMatrixModels("home_scan")
         click("model_unknown")
         val before = tx.sent.size
         click("scan_resume")
@@ -253,7 +265,7 @@ class AppFlowTest {
 
     @Test fun leavingTheAppStopsSendingAndResumeWorks() {
         launch()
-        click("welcome_next")
+        openMatrixModels()
         click("model_unknown")
         click("scan_start")
         // بعد أول دفعة كاملة، لأن الدفعة المقطوعة تعاد من أولها.
@@ -274,7 +286,7 @@ class AppFlowTest {
         await("no_ir")
         assertTrue(!exists("welcome_next"))
         click("skip")
-        click("home_scan")
+        openMatrixModels("home_scan")
         click("model_unknown")
         await("scan_start")
         rule.onNodeWithTag("scan_start").assertIsNotEnabled()
@@ -284,7 +296,8 @@ class AppFlowTest {
     @Test fun pastedCodesBecomeARemoteThatRepeatsVolume() {
         launch()
         click("skip")
-        clickFixed("open_profiles")
+        click("home_scan")
+        click("open_import")
         await("paste")
         rule.onNodeWithTag("paste").performScrollTo().performTextInput("not a code")
         click("import_do")
@@ -295,7 +308,6 @@ class AppFlowTest {
         await("import_save")
         rule.onNodeWithTag("import_save").performClick()
         until { runBlocking { graph.stores.app.data.first().profiles.size == 1 } }
-        scenario!!.onActivity { it.onBackPressedDispatcher.onBackPressed() }
         await("btn_VOL_UP")
         val before = tx.sent.size
         rule.onNodeWithTag("btn_VOL_UP").performScrollTo().performTouchInput { down(center) }
@@ -315,7 +327,7 @@ class AppFlowTest {
 
     @Test fun readyS4PlusRemoteWorksWithoutSearchAndCanBeEdited() {
         launch()
-        click("welcome_next")
+        openMatrixModels()
         click("model_S4+")
         click("model_ready")
         // نفس كود رفع الصوت على السهم اليمين.
@@ -326,7 +338,7 @@ class AppFlowTest {
 
         // زر إضافي يتحط على زر ناقص، والضغط في وضع التعديل لا يرسل.
         val play = active().extras[5].code
-        click("edit_start")
+        clickFixed("edit_start")
         click("extra_5")
         click("pick_PLAY")
         until { active().allButtons[Button.PLAY] == play }
@@ -360,7 +372,7 @@ class AppFlowTest {
     @Test fun arabicDoesNotMirrorTheKeypadAndEnglishWorks() {
         runBlocking {
             graph.stores.app.updateData {
-                it.copy(onboarded = true, profiles = listOf(app.matrixremote.ir.Profile("p", "p", null, "s", "", mapOf(Button.OK to menu))))
+                it.copy(settings = it.settings.copy(language = app.matrixremote.data.Language.AR), onboarded = true, profiles = listOf(app.matrixremote.ir.Profile("p", "p", null, "s", "", mapOf(Button.OK to menu))))
             }
         }
         launch()
@@ -377,5 +389,114 @@ class AppFlowTest {
         until { rule.onAllNodes(hasText("Language")).fetchSemanticsNodes().isNotEmpty() }
         scenario!!.onActivity { it.onBackPressedDispatcher.onBackPressed() }
         check()
+    }
+
+    /** جهاز غير الريسيفر: نجرب ريموتات الماركة واحدًا واحدًا، ونحفظ اللي اشتغل. */
+    @Test fun libraryRemoteIsTriedThenSaved() {
+        launch()
+        click("welcome_next")
+        click("kind_TV")
+        click("brand_Samsung")
+        await("try_works")
+        assertTrue(tx.sent.isEmpty())
+        click("try_0")
+        until { tx.sent.size == 1 }
+        val sets = graph.library.sets(DeviceKind.TV, "Samsung")
+        assertTrue(sets.size > 1)
+        click("try_next")
+        click("try_1")
+        until { tx.sent.size == 2 }
+        click("try_works")
+        await("btn_VOL_UP")
+        val p = active()
+        assertEquals(DeviceKind.TV, p.kind)
+        assertEquals(sets[1].entries.filter { it.button != null }.map { it.code }.toSet(), p.buttons.values.toSet())
+        click("btn_VOL_UP")
+        until { tx.sent.size == 3 }
+        assertEquals(p.allButtons.getValue(Button.VOL_UP).toSignal().pattern.toList(), tx.sent.last().pattern.toList())
+
+        // جهاز ثاني، والتنقل بينهما من الشاشة الرئيسية.
+        clickFixed("open_profiles")
+        click("add_device")
+        click("kind_RECEIVER")
+        click("brand_Matrix")
+        click("model_S4+")
+        click("model_ready")
+        click("switch_${p.id}")
+        until { active().id == p.id }
+        killAndReopen()
+        await("btn_VOL_UP")
+        assertEquals(p.id, active().id)
+    }
+
+    @Test fun afterTheLastRemoteTheAutomaticSearchIsOffered() {
+        launch()
+        click("welcome_next")
+        click("kind_PROJECTOR")
+        val brand = graph.library.brands(DeviceKind.PROJECTOR).first()
+        click("brand_$brand")
+        repeat(graph.library.sets(DeviceKind.PROJECTOR, brand).size) { click("try_next") }
+        assertTrue(!exists("try_works"))
+        click("auto_search")
+        click("scan_advanced")
+        await("level_1")
+        assertTrue(!exists("level_3"))
+    }
+
+    /** بحث لتلفزيون لا يمسح مكان بحث الريسيفر، ويرسل بروتوكولات غير NEC، وينتهي بريموت محفوظ. */
+    @Test fun searchForAnotherKindKeepsItsOwnPlace() {
+        startStepScan()
+        await("no")
+        click("no")
+        await("no")
+        click("pause_scan")
+        await("scan_resume")
+        val receiverPlace = runBlocking { graph.stores.scan.data.first { (it.state?.position ?: 0) > 0 }.state!!.position }
+
+        fun back() { scenario!!.onActivity { it.onBackPressedDispatcher.onBackPressed() }; rule.waitForIdle() }
+        back()
+        click("home_scan")
+        click("kind_TV")
+        val sony = graph.library.sets(DeviceKind.TV, "Sony").first()
+        val target = sony.deviceTestEntry { false }!!.code.toSignal().pattern.toList()
+        var reactions = 0
+        tx.onTransmit = { if (it.pattern.toList() == target) reactions++ }
+        click("auto_search")
+        click("scan_advanced")
+        click("mode_step")
+        click("scan_start")
+        var seen = 0
+        for (i in 0..60) {
+            when (await("found_continue", "ready", "no")) {
+                "found_continue" -> break
+                "ready" -> {
+                    seen = reactions
+                    click("ready")
+                    until { !exists("ready") }
+                }
+                "no" -> {
+                    val reacted = reactions > seen
+                    seen = reactions
+                    click(if (reacted) "responded" else "no")
+                    until { !exists("no") }
+                }
+            }
+        }
+        click("found_continue")
+        click("choose_${sony.id}")
+        clickFixed("save_profile")
+        await("btn_MUTE")
+        assertEquals(DeviceKind.TV, active().kind)
+        assertEquals(sony.entries.filter { it.button != null }.map { it.code }.toSet(), active().buttons.values.toSet())
+
+        openMatrixModels2()
+        await("scan_resume")
+        assertEquals(receiverPlace, runBlocking { graph.stores.scan.data.first().state!!.position })
+    }
+
+    private fun openMatrixModels2() {
+        clickFixed("open_profiles")
+        openMatrixModels("add_device")
+        click("model_unknown")
     }
 }
