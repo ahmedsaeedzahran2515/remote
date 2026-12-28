@@ -84,6 +84,7 @@ import app.matrixremote.data.ThemeMode
 import app.matrixremote.data.WifiUi
 import app.matrixremote.data.WifiViewModel
 import app.matrixremote.data.WizardViewModel
+import app.matrixremote.ir.Backup
 import app.matrixremote.ir.Button
 import app.matrixremote.ir.ButtonWizard
 import app.matrixremote.ir.DeviceKind
@@ -207,9 +208,16 @@ fun RemoteScreen(
     val profile = data?.active
     var editing by rememberSaveable(profile?.id) { mutableStateOf(false) }
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { app.holdEnd() }
+    val profiles = data?.profiles.orEmpty()
+    val wide = isWide() && profiles.size > 1 && !editing
     Page(
         stringResource(R.string.app_name), onBack,
         titleContent = profile?.let { p -> { DeviceTitle(p, onProfiles) } },
+        side = if (!wide) null else ({
+            for (p in profiles) RowItem(p.name, Modifier.testTag("side_${p.id}"), p.kind.title(), p.kind.icon(), active = p.id == profile?.id, trailing = {}) {
+                app.update { it.copy(activeId = p.id) }
+            }
+        }),
         actions = {
             if (profile != null && ((profile.ac == null && profile.tv == null) || profile.allButtons.isNotEmpty() || profile.extras.isNotEmpty())) IconButton({ editing = !editing }, Modifier.testTag("edit_start")) {
                 Icon(
@@ -233,8 +241,13 @@ fun RemoteScreen(
             return@Page
         }
         val haptics = data?.settings?.haptics != false
-        val profiles = data?.profiles.orEmpty()
-        if (profiles.size > 1 && !editing) Row(
+        val tvFailed by app.tvFailed.collectAsStateWithLifecycle()
+        if (tvFailed) {
+            ErrorText(stringResource(R.string.scene_tv_failed))
+            TextButton(app::clearTvFailed) { Text(stringResource(R.string.ok)) }
+        }
+        if (!editing) SceneRow(app, data?.scenes.orEmpty())
+        if (profiles.size > 1 && !editing && !wide) Row(
             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp),
         ) {
             for (p in profiles) FilterChip(
@@ -279,6 +292,7 @@ fun RemoteScreen(
                 KeyGrid(profile.extras.map { labelText(it.name) }, haptics, "extra", onTap = press)
             }
         }
+        if (profile.tv == null && Button.digits.any { it in buttons }) Channels(app, profile, editing)
         val pass by access.state.collectAsStateWithLifecycle()
         (pass as? Access.Trial)?.let {
             TextButton(onPaywall, Modifier.align(Alignment.CenterHorizontally).testTag("trial_left")) { Text(accessText(it, data!!.settings.language)) }
@@ -462,7 +476,7 @@ fun WizardScreen(vm: WizardViewModel, app: AppViewModel, target: String?, onBack
 // ---------- البروفايلات والاستيراد ----------
 
 @Composable
-fun ProfilesScreen(app: AppViewModel, onBack: () -> Unit, onOpen: () -> Unit, onAdd: () -> Unit, onWizard: (String) -> Unit) {
+fun ProfilesScreen(app: AppViewModel, onBack: () -> Unit, onOpen: () -> Unit, onAdd: () -> Unit, onScenes: () -> Unit, onImport: () -> Unit, onWizard: (String) -> Unit) {
     val data by app.data.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val failed = stringResource(R.string.share_failed)
@@ -497,6 +511,17 @@ fun ProfilesScreen(app: AppViewModel, onBack: () -> Unit, onOpen: () -> Unit, on
             onOpen()
         }
         Primary(stringResource(R.string.add_device), Modifier.testTag("add_device"), onClick = onAdd)
+        if (profiles.isNotEmpty()) RowItem(
+            stringResource(R.string.scenes), Modifier.testTag("open_scenes"), stringResource(R.string.scenes_body), R.drawable.ic_macro, onClick = onScenes,
+        )
+        Block {
+            Heading(stringResource(R.string.backup_title))
+            Note(stringResource(R.string.backup_body))
+            if (profiles.isNotEmpty()) Secondary(stringResource(R.string.backup_save), Modifier.testTag("backup_save")) {
+                shareText(context, "remote_backup.json", "application/json", Backup.export(profiles, data!!.scenes), failed)
+            }
+            Secondary(stringResource(R.string.backup_restore), Modifier.testTag("backup_restore"), onClick = onImport)
+        }
     }
     deleting?.let { id ->
         AlertDialog(
@@ -559,6 +584,8 @@ fun ImportReports(app: AppViewModel, onSaved: () -> Unit) {
                             Modifier.testTag("import_error"), color = MaterialTheme.colorScheme.error,
                         )
                         is ImportResult.ProfileSuccess -> Text(stringResource(R.string.import_profile_ok, res.profile.name))
+                        is ImportResult.BackupSuccess ->
+                            Text(stringResource(R.string.import_backup_ok, res.backup.profiles.size.toString(), res.backup.scenes.size.toString()), Modifier.testTag("backup_ok"))
                         is ImportResult.Success -> {
                             for (set in res.sets) {
                                 Text(stringResource(R.string.import_set_ok, set.name, set.entries.size.toString()))

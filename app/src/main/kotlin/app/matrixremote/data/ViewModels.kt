@@ -20,6 +20,9 @@ import app.matrixremote.ir.IrCode
 import app.matrixremote.ir.IrErrorKind
 import app.matrixremote.ir.IrException
 import app.matrixremote.ir.Profile
+import app.matrixremote.ir.SavedChannel
+import app.matrixremote.ir.Scene
+import app.matrixremote.wifi.TvException
 import app.matrixremote.ir.RemoteSet
 import app.matrixremote.ir.ScanEngine
 import app.matrixremote.ir.ScanEvent
@@ -36,7 +39,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -128,7 +130,8 @@ class AppViewModel(private val graph: AppGraph) : ViewModel() {
 
     fun deleteProfile(id: String) = update { d ->
         val left = d.profiles.filter { it.id != id }
-        d.copy(profiles = left, activeId = if (d.activeId == id) left.firstOrNull()?.id else d.activeId)
+        val ids = left.map { it.id }.toSet()
+        d.copy(profiles = left, scenes = d.scenes.mapNotNull { it.cleaned(ids) }, activeId = if (d.activeId == id) left.firstOrNull()?.id else d.activeId)
     }
 
     /** [kind] فارغ مع الملفات المستوردة: ملف بأزرار تنقل أو أرقام يُعرض كريموت كامل، وغيره كشبكة أزرار. */
@@ -172,18 +175,58 @@ class AppViewModel(private val graph: AppGraph) : ViewModel() {
     fun saveAc(protocol: AcProtocol, name: String, on: Boolean) =
         addProfile(Profile(newId(), name, protocol.label, AC_SOURCE, "", kind = DeviceKind.AC, ac = AcSetup(protocol, AcState(on = on))))
 
-    /** الحفظ لا يُلغى مع إلغاء الإرسال، حتى لا تضيع ضغطة من ضغطتين متتاليتين. */
-    private suspend fun updateAc(id: String, change: (AcState) -> AcState): AcSetup? = withContext(NonCancellable) {
-        graph.stores.app.updateData { d ->
-            d.copy(profiles = d.profiles.map { p ->
-                val ac = p.ac
-                if (p.id != id || ac == null) p else p.copy(ac = ac.copy(state = ac.protocol.clamp(change(ac.state))))
-            })
-        }.profiles.firstOrNull { it.id == id }?.ac
+    private suspend fun updateAc(id: String, change: (AcState) -> AcState): AcSetup? = graph.updateAc(id, change)?.second
+
+    private suspend fun sendAc(protocol: AcProtocol, state: AcState, turning: Boolean) = guarded { graph.sendAc(protocol, state, turning) }
+
+    // ---------- الاختصارات والقنوات ----------
+
+    private var sequence: Job? = null
+    private val _running = MutableStateFlow<String?>(null)
+
+    /** الاختصار الذي يعمل الآن. */
+    val running: StateFlow<String?> = _running.asStateFlow()
+    private val _tvFailed = MutableStateFlow(false)
+    val tvFailed: StateFlow<Boolean> = _tvFailed.asStateFlow()
+
+    fun clearTvFailed() { _tvFailed.value = false }
+
+    /** ضغطة ثانية على نفس الاختصار توقفه. */
+    fun runScene(scene: Scene) {
+        val stop = _running.value == scene.id
+        sequence?.cancel()
+        if (stop) return
+        sequence = viewModelScope.launch {
+            _running.value = scene.id
+            _tvFailed.value = false
+            try {
+                guarded { graph.runScene(scene) }
+            } catch (_: TvException) {
+                _tvFailed.value = true
+            } finally {
+                if (_running.value == scene.id) _running.value = null
+            }
+        }
     }
 
-    private suspend fun sendAc(protocol: AcProtocol, state: AcState, turning: Boolean) =
-        guarded { graph.sender.send(protocol.encode(state, turning), "$protocol $state") }
+    fun saveScene(scene: Scene) = update { d ->
+        val clean = scene.cleaned(d.profiles.map { it.id }.toSet()) ?: return@update d
+        d.copy(scenes = if (d.scenes.any { it.id == clean.id }) d.scenes.map { if (it.id == clean.id) clean else it } else d.scenes + clean)
+    }
+
+    fun deleteScene(id: String) = update { d -> d.copy(scenes = d.scenes.filter { it.id != id }) }
+
+    fun tune(p: Profile, channel: SavedChannel) {
+        sequence?.cancel()
+        sequence = viewModelScope.launch {
+            guarded {
+                for (b in channel.buttons) {
+                    graph.press(p, b)
+                    delay(AppGraph.STEP_GAP_MS)
+                }
+            }
+        }
+    }
 
     // ---------- المكتبة ----------
 
@@ -228,6 +271,15 @@ class AppViewModel(private val graph: AppGraph) : ViewModel() {
             graph.stores.imports.updateData { old -> (old.filter { o -> sets.none { it.id == o.id } } + sets).takeLast(MAX_IMPORTED) }
         }
         for (r in reports) (r.result as? ImportResult.ProfileSuccess)?.let { addProfile(it.profile.copy(id = newId())) }
+        for (r in reports) (r.result as? ImportResult.BackupSuccess)?.let { b ->
+            graph.stores.app.updateData { d ->
+                val (profiles, scenes) = b.backup.mergeInto(d.profiles, ::newId)
+                d.copy(
+                    profiles = d.profiles + profiles, activeId = d.activeId ?: profiles.firstOrNull()?.id, onboarded = true,
+                    scenes = d.scenes + scenes.filter { s -> d.scenes.none { it.name == s.name && it.steps == s.steps } },
+                )
+            }
+        }
         _reports.value = reports
     }
 

@@ -10,6 +10,10 @@ import app.matrixremote.access.PlayStore
 import app.matrixremote.access.Store
 import app.matrixremote.access.deviceId
 import app.matrixremote.ir.AcBrands
+import app.matrixremote.ir.AcProtocol
+import app.matrixremote.ir.AcSetup
+import app.matrixremote.ir.AcState
+import app.matrixremote.ir.Button
 import app.matrixremote.ir.CodeDatabase
 import app.matrixremote.ir.CodeEntry
 import app.matrixremote.ir.DeviceKind
@@ -23,16 +27,24 @@ import app.matrixremote.ir.Profile
 import app.matrixremote.ir.RemoteSet
 import app.matrixremote.ir.SatelliteFile
 import app.matrixremote.ir.ScanPlan
+import app.matrixremote.ir.Scene
 import app.matrixremote.ir.SentRecord
 import app.matrixremote.ir.TvLink
 import app.matrixremote.ir.TvType
 import app.matrixremote.wifi.TvClient
+import app.matrixremote.wifi.TvError
+import app.matrixremote.wifi.TvException
 import app.matrixremote.wifi.TvFound
 import app.matrixremote.wifi.TvIdentity
+import app.matrixremote.wifi.TvState
 import app.matrixremote.wifi.discoverTvs
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -45,6 +57,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** قاعدة أكواد وخطة بحث لنوع جهاز واحد. */
 class LoadedCodes(val kind: DeviceKind, val db: CodeDatabase, val plan: ScanPlan)
@@ -78,6 +91,76 @@ class AppGraph(
     fun shareResult(kind: DeviceKind, brand: String, remote: String, worked: Boolean) {
         val server = api ?: return
         scope.launch { if (stores.app.data.first().settings.shareResults) server.feedback(kind.name, brand, remote, worked) }
+    }
+
+    // ---------- أوامر من أي مكان: الشاشة، الاختصارات، الـ widget ----------
+
+    /** يغيّر حالة التكييف المحفوظة ويرجع القديمة والجديدة. لا يُلغى، حتى لا تضيع ضغطة من ضغطتين متتاليتين. */
+    suspend fun updateAc(id: String, change: (AcState) -> AcState): Pair<AcSetup, AcSetup>? = withContext(NonCancellable) {
+        var old: AcSetup? = null
+        val new = stores.app.updateData { d ->
+            d.copy(profiles = d.profiles.map { p ->
+                val ac = p.ac
+                if (p.id != id || ac == null) p else p.copy(ac = ac.copy(state = ac.protocol.clamp(change(ac.state)))).also { old = ac }
+            })
+        }.profiles.firstOrNull { it.id == id }?.ac
+        old?.let { o -> new?.let { o to it } }
+    }
+
+    suspend fun sendAc(protocol: AcProtocol, state: AcState, turning: Boolean) = sender.send(protocol.encode(state, turning), "$protocol $state")
+
+    suspend fun press(p: Profile, button: Button) {
+        val tv = p.tv
+        if (tv != null) pressTv(p.id, tv, button) else p.allButtons[button]?.let { sender.send(it) }
+    }
+
+    /** اتصال قصير لزر واحد، لتلفزيون سبق إقرانه. لا يطلب إقرانًا من الخلفية. */
+    private suspend fun pressTv(id: String, link: TvLink, button: Button) {
+        if (link.token.isEmpty()) throw TvException(TvError.DENIED)
+        val client = tvClient(link)
+        withTimeoutOrNull(TV_PRESS_MS) {
+            coroutineScope {
+                val ready = CompletableDeferred<Unit>()
+                val connection = launch {
+                    try {
+                        client.run({ s ->
+                            when (s) {
+                                TvState.Ready -> ready.complete(Unit)
+                                TvState.Approve, is TvState.EnterCode -> ready.completeExceptionally(TvException(TvError.DENIED))
+                                else -> Unit
+                            }
+                        }) { if (it != link) saveTv(id, it) }
+                    } catch (e: TvException) {
+                        ready.completeExceptionally(e)
+                    }
+                }
+                try {
+                    ready.await()
+                    client.press(button)
+                    // إغلاق الاتصال فورًا قد يسبق وصول الأمر.
+                    delay(TV_FLUSH_MS)
+                } finally {
+                    connection.cancel()
+                }
+            }
+        } ?: throw TvException(TvError.UNREACHABLE)
+    }
+
+    suspend fun runScene(scene: Scene) {
+        for (s in scene.steps) {
+            val profile = stores.app.data.first().profiles.firstOrNull { it.id == s.profileId }
+            val wait = s.waitSec
+            when {
+                wait != null -> delay(wait * 1000L)
+                profile == null -> continue
+                s.acOn != null -> updateAc(profile.id) { it.copy(on = s.acOn!!) }?.let { (old, new) ->
+                    // نوع زره يعكس الحالة: لو هو عليها أصلًا، الإرسال هيقلبها.
+                    sendAc(new.protocol, new.state, turning = !new.protocol.powerToggles || old.state.on != new.state.on)
+                }
+                else -> press(profile, s.button ?: continue)
+            }
+            delay(STEP_GAP_MS)
+        }
     }
 
     private val _log = MutableStateFlow<List<SentRecord>>(emptyList())
@@ -148,7 +231,12 @@ class AppGraph(
 
     private fun asset(name: String) = context.assets.open(name).bufferedReader().use { it.readText() }
 
-    private companion object {
+    companion object {
+        /** بين أمرين متتاليين، حتى يلحق الجهاز. */
+        const val STEP_GAP_MS = 300L
+
         const val LOG_SIZE = 50
+        const val TV_PRESS_MS = 8_000L
+        const val TV_FLUSH_MS = 150L
     }
 }

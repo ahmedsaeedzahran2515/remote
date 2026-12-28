@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="widget_back">#FFFFFF</color>
+    <color name="widget_key">#E9EAEF</color>
+    <color name="widget_text">#14151A</color>
+    <color name="widget_accent">#C2410C</color>
+    <style name="WidgetKey">
+        <item name="android:layout_height">match_parent</item>
+        <item name="android:background">@drawable/widget_key</item>
+        <item name="android:tint">@color/widget_text</item>
+        <item name="android:scaleType">center</item>
+    </style>
+</resources>

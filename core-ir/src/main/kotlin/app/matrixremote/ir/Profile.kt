@@ -9,6 +9,9 @@ enum class TvType { SAMSUNG, LG, ANDROID }
 /** [token] و[pin] سر الإقران مع هذا الموبايل، فلا يخرجان في ملف مشاركة أو نسخة احتياطية. */
 @Serializable
 data class TvLink(val type: TvType, val host: String, val token: String = "", val pin: String = "") {
+    /** عنوان IPv4 صريح فقط، فملف مستورد لا يوجّه الاتصال لموقع. */
+    val hasValidHost: Boolean get() = host.split('.').let { p -> p.size == 4 && p.all { it.length in 1..3 && it.all { c -> c in '0'..'9' } && it.toInt() <= 255 } }
+
     fun unpaired() = copy(token = "", pin = "")
 }
 
@@ -36,6 +39,8 @@ data class Profile(
     val ac: AcSetup? = null,
     /** تلفزيون سمارت على الواي فاي بدل الأشعة. */
     val tv: TvLink? = null,
+    /** قنوات يحفظها المستخدم بالاسم. */
+    val channels: List<SavedChannel> = emptyList(),
 ) {
     /** عنوان المعالج: المكتشف، أو عنوان أغلب الأزرار في بروفايل مستورد. */
     val wizardAddress: Int?

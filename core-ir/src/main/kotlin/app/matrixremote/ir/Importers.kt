@@ -10,6 +10,7 @@ enum class ImportError { EMPTY, TOO_LARGE, UNKNOWN_FORMAT, CORRUPT, NO_USABLE_CO
 sealed interface ImportResult {
     data class Success(val format: ImportFormat, val sets: List<RemoteSet>, val skipped: List<String>) : ImportResult
     data class ProfileSuccess(val profile: Profile) : ImportResult
+    data class BackupSuccess(val backup: Backup) : ImportResult
     data class Failure(val error: ImportError, val detail: String = "") : ImportResult
 }
 
@@ -18,6 +19,7 @@ private class ImportFailure(val error: ImportError, detail: String = "") : Excep
 object Importers {
     const val MAX_CHARS = 2_000_000
     const val MAX_CODES = 5_000
+    private const val MAX_CHANNELS = 200
     private const val MAX_TIMINGS = 2_000
     const val SOURCE_IMPORTED = "مستورد من المستخدم"
     private const val CONFIDENCE = "غير محدد"
@@ -73,9 +75,24 @@ object Importers {
             if (sets.isEmpty()) throw ImportFailure(ImportError.NO_USABLE_CODES)
             return ImportResult.Success(ImportFormat.MATRIX_JSON, sets, emptyList())
         }
-        val profile = parseProfileFile(text).profile
+        if ("\"${Backup.FORMAT}\"" in text) return backup(Backup.parse(text))
+        return ImportResult.ProfileSuccess(clean(parseProfileFile(text).profile))
+    }
+
+    private fun backup(b: Backup): ImportResult {
+        if (b.profiles.size > Backup.MAX_ITEMS || b.scenes.size > Backup.MAX_ITEMS) throw ImportFailure(ImportError.TOO_LARGE)
+        if (b.profiles.distinctBy { it.id }.size != b.profiles.size) throw ImportFailure(ImportError.CORRUPT)
+        // جهاز مسح المستخدم كل أزراره لا يوقف رجوع الباقي.
+        val profiles = b.profiles.filter { it.isUsable }.map(::clean)
+        if (profiles.isEmpty()) throw ImportFailure(ImportError.NO_USABLE_CODES)
+        val ids = profiles.map { it.id }.toSet()
+        return ImportResult.BackupSuccess(b.copy(profiles = profiles, scenes = b.scenes.mapNotNull { it.cleaned(ids) }))
+    }
+
+    /** نفس الفحوصات لأي ريموت يدخل من ملف. */
+    private fun clean(profile: Profile): Profile {
         val all = profile.buttons.values + profile.extras.map { it.code }
-        if (all.isEmpty() && profile.ac == null && profile.tv == null) throw ImportFailure(ImportError.NO_USABLE_CODES)
+        if (!profile.isUsable) throw ImportFailure(ImportError.NO_USABLE_CODES)
         if (all.size > MAX_CODES) throw ImportFailure(ImportError.TOO_LARGE)
         all.forEach {
             when (it) {
@@ -84,15 +101,16 @@ object Importers {
                 is IrCode.Raw -> if (!validRaw(it.carrierHz, it.timings)) throw ImportFailure(ImportError.CORRUPT)
             }
         }
-        return ImportResult.ProfileSuccess(
-            profile.copy(
-                name = profile.name.take(60).ifBlank { "import" }, address = profile.address?.and(0xFFFF), wizard = null,
-                tv = profile.tv?.unpaired()?.takeIf { it.host.length <= 64 },
-                ac = profile.ac?.let { it.copy(state = it.protocol.clamp(it.state)) },
-                names = profile.names.mapValues { it.value.trim().take(Profile.MAX_NAME) }.filterValues { it.isNotEmpty() },
-            ),
+        return profile.copy(
+            name = profile.name.take(60).ifBlank { "import" }, address = profile.address?.and(0xFFFF), wizard = null,
+            tv = profile.tv?.unpaired()?.takeIf { it.hasValidHost },
+            ac = profile.ac?.let { it.copy(state = it.protocol.clamp(it.state)) },
+            channels = profile.channels.map { it.copy(name = it.name.trim().take(SavedChannel.MAX_NAME)) }.filter { it.isValid }.take(MAX_CHANNELS),
+            names = profile.names.mapValues { it.value.trim().take(Profile.MAX_NAME) }.filterValues { it.isNotEmpty() },
         )
     }
+
+    private val Profile.isUsable get() = buttons.isNotEmpty() || extras.isNotEmpty() || ac != null || tv?.hasValidHost == true
 
     private fun validRaw(carrier: Int, t: List<Int>) =
         carrier in 10_000..1_000_000 && t.size in 3..MAX_TIMINGS && t.all { it > 0 } &&

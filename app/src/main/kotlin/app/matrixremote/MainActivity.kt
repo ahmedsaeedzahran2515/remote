@@ -42,6 +42,7 @@ import app.matrixremote.ui.PaywallScreen
 import app.matrixremote.ui.ProfilesScreen
 import app.matrixremote.ui.RemoteScreen
 import app.matrixremote.ui.ScanScreen
+import app.matrixremote.ui.ScenesScreen
 import app.matrixremote.ui.SettingsScreen
 import app.matrixremote.ui.TryScreen
 import app.matrixremote.ui.TvAddScreen
@@ -76,6 +77,7 @@ private object Route {
     const val WIFI = "wifi"
     const val WIZARD = "wizard"
     const val TV = "tv"
+    const val SCENES = "scenes"
     const val PAYWALL = "paywall"
 
     /** الشاشات التي ترسل أكوادًا. بعد انتهاء التجربة تظهر شاشة الاشتراك مكانها. */
@@ -150,7 +152,7 @@ private fun App(graph: AppGraph) {
                     }
                 }
                 Route.PROFILES -> ProfilesScreen(
-                    app, ::back, onOpen = { home() }, onAdd = { go(Route.ADD) },
+                    app, ::back, onOpen = { home() }, onAdd = { go(Route.ADD) }, onScenes = { go(Route.SCENES) }, onImport = { go(Route.IMPORT) },
                     onWizard = { go("${Route.WIZARD}|$it|") },
                 )
                 Route.SETTINGS -> SettingsScreen(
@@ -163,6 +165,7 @@ private fun App(graph: AppGraph) {
                     val wifi: WifiViewModel = viewModel { WifiViewModel(graph) }
                     WifiScreen(wifi, app, ::back)
                 }
+                Route.SCENES -> ScenesScreen(app, ::back)
                 Route.TV -> TvAddScreen(tv, ::back) { home() }
                 Route.WIZARD -> {
                     val (_, id, target) = args

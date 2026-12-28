@@ -12,6 +12,7 @@ import app.matrixremote.ir.Profile
 import app.matrixremote.ir.RemoteSet
 import app.matrixremote.ir.ScanRunner
 import app.matrixremote.ir.ScanState
+import app.matrixremote.ir.Scene
 import app.matrixremote.wifi.TvIdentity
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.serialization.KSerializer
@@ -50,6 +51,7 @@ data class AppData(
     val activeId: String? = null,
     val onboarded: Boolean = false,
     val model: String? = null,
+    val scenes: List<Scene> = emptyList(),
 ) {
     val active: Profile? get() = profiles.firstOrNull { it.id == activeId } ?: profiles.firstOrNull()
 }

@@ -94,15 +94,13 @@ fun TvAddScreen(vm: TvViewModel, onBack: () -> Unit, onAdded: () -> Unit) {
                 label = { Text(stringResource(R.string.wifi_ip)) }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 textStyle = MaterialTheme.typography.bodyLarge.copy(textDirection = TextDirection.Ltr), shape = MaterialTheme.shapes.medium,
             )
-            Secondary(stringResource(R.string.tv_add), Modifier.testTag("tv_add"), enabled = validIp(host)) {
+            Secondary(stringResource(R.string.tv_add), Modifier.testTag("tv_add"), enabled = TvLink(type, host).hasValidHost) {
                 pending = host
                 permitted()
             }
         }
     }
 }
-
-internal fun validIp(s: String) = s.split('.').let { p -> p.size == 4 && p.all { (it.toIntOrNull() ?: 256) in 0..255 } }
 
 /** ريموت الواي فاي. الاتصال هنا حقيقي وفي الاتجاهين، فنعرض حالته. */
 @Composable

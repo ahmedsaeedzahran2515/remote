@@ -29,6 +29,7 @@ import app.matrixremote.ir.IrCode
 import app.matrixremote.ir.Nec
 import app.matrixremote.ir.ScanPhase
 import app.matrixremote.ir.ScanPlan
+import app.matrixremote.ir.Profile
 import app.matrixremote.ir.TvLink
 import app.matrixremote.ir.TvType
 import app.matrixremote.ir.VirtualReceiver
@@ -489,6 +490,56 @@ class AppFlowTest {
         until { pressed.lastOrNull() == Button.OK }
         // سر الإقران لا يخرج في ملف المشاركة.
         assertTrue("\"t\"" !in active().export() && "10.0.0.5" in active().export())
+    }
+
+    @Test fun shortcutRunsItsStepsInOrderAndChannelsTypeTheirNumber() {
+        val ready = graph.readyS4Plus()
+        val ac = Profile("ac", "AC", null, "", "", kind = DeviceKind.AC, ac = app.matrixremote.ir.AcSetup(AcProtocol.GREE))
+        runBlocking { graph.stores.app.updateData { it.copy(profiles = listOf(ready.copy(id = "r"), ac), activeId = "r", onboarded = true) } }
+        launch()
+        clickFixed("open_profiles")
+        click("open_scenes")
+        click("scene_new")
+        rule.onNodeWithTag("scene_name").performScrollTo().performTextInput("Movie")
+        click("step_POWER")
+        click("step_wait_2")
+        click("step_remove_1")
+        click("step_from_ac")
+        click("step_ac_true")
+        click("scene_save")
+        until { runBlocking { graph.stores.app.data.first().scenes.size == 1 } }
+        clickFixed("back")
+        clickFixed("back")
+        val scene = runBlocking { graph.stores.app.data.first().scenes.single() }
+        click("scene_${scene.id}")
+        until { tx.sent.size == 2 }
+        assertEquals(ready.allButtons[Button.POWER], tx.sentCodes().first())
+        assertEquals(AcProtocol.GREE.encode(AcState(on = true), true).pattern.toList(), tx.sent.last().pattern.toList())
+
+        click("channel_add")
+        rule.onNodeWithTag("channel_name").performTextInput("News")
+        rule.onNodeWithTag("channel_number").performTextInput("1a3")
+        rule.onNodeWithTag("channel_save").performClick()
+        click("channel_0")
+        until { tx.sent.size == 4 }
+        assertEquals(listOf(ready.allButtons[Button.N1], ready.allButtons[Button.N3]), tx.sent.drop(2).map { IrCode.Nec(app.matrixremote.ir.Nec.decode(it.pattern)!!) })
+
+        // نقل كل شيء لموبايل فاضي، ثم استيراد نفس الملف مرة ثانية بلا تكرار.
+        val file = runBlocking { graph.stores.app.data.first() }.let { app.matrixremote.ir.Backup.export(it.profiles, it.scenes) }
+        scenario!!.close()
+        newGraph()
+        launch()
+        click("skip")
+        val vm = app.matrixremote.data.AppViewModel(graph)
+        repeat(2) {
+            vm.importText(file, "backup.json")
+            until { vm.reports.value.isNotEmpty() }
+            vm.clearReports()
+        }
+        val restored = runBlocking { graph.stores.app.data.first() }
+        assertEquals(listOf(ready.name, "AC"), restored.profiles.map { it.name })
+        assertEquals("News" to "13", restored.profiles[0].channels.single().let { it.name to it.number })
+        assertEquals(listOf(restored.profiles[0].id, restored.profiles[1].id), restored.scenes.single().steps.map { it.profileId })
     }
 
     @Test fun airConditionerSendsItsWholeStateAndRemembersIt() {

@@ -118,6 +118,21 @@ class ScreenshotTest {
     @Test @Config(qualifiers = "w400dp-h900dp-xhdpi")
     fun acRemote() = shoot("ac_remote", light) { open("open_profiles", "add_device", "kind_AC", "brand_Toshiba", "ac_try_0", "try_works"); wait("ac_power") }
 
+    @Test @Config(qualifiers = "w900dp-h1200dp-hdpi")
+    fun tablet() = shoot("tablet", dark) { open("open_profiles", "add_device", "kind_TV", "brand_Samsung", "try_works"); wait("side_a") }
+
+    @Test @Config(qualifiers = "w840dp-h400dp-hdpi")
+    fun phoneSideways() = shoot("landscape", light) { open("open_profiles", "add_device", "kind_TV", "brand_Samsung", "try_works"); wait("side_a") }
+
+    @Test @Config(qualifiers = "w400dp-h1100dp-xhdpi")
+    fun sceneEditor() = shoot("scene_editor", light) { open("open_profiles", "open_scenes", "scene_new", "step_OK", "step_wait_5", "step_MENU") }
+
+    @Test @Config(qualifiers = "w400dp-h1000dp-xhdpi")
+    fun wifiTvAdd() = shoot("tv_add", dark) { open("open_profiles", "add_device", "kind_TV", "tv_wifi"); wait("tv_search") }
+
+    @Test @Config(qualifiers = "w400dp-h1000dp-xhdpi")
+    fun devicesAndBackup() = shoot("devices_backup", light) { open("open_profiles"); wait("backup_save") }
+
     @Test @Config(qualifiers = "w400dp-h900dp-xhdpi")
     fun acTry() = shoot("ac_try", dark) { open("open_profiles", "add_device", "kind_AC", "brand_Sharp"); wait("ac_try_0") }
 
