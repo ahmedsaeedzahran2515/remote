@@ -99,6 +99,7 @@ dependencies {
     implementation(libs.coroutines.android)
     implementation(libs.serialization.json)
     implementation(libs.billing)
+    implementation(libs.okhttp)
 
     testImplementation(testFixtures(project(":core-ir")))
     testImplementation(platform(libs.compose.bom))
@@ -106,6 +107,7 @@ dependencies {
     testImplementation(libs.kotlin.test)
     testImplementation(libs.coroutines.test)
     testImplementation(libs.robolectric)
+    testImplementation(libs.mockwebserver)
     testImplementation(libs.test.junit)
 
     androidTestImplementation(testFixtures(project(":core-ir")))

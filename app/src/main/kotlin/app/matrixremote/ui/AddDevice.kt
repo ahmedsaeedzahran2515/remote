@@ -70,11 +70,14 @@ private const val MATRIX = "Matrix"
 /** الماركات الموجودة في المكتبة، والبحث التلقائي لو الماركة مش فيها. */
 @Composable
 fun BrandScreen(
-    app: AppViewModel, kind: DeviceKind, onBack: () -> Unit, onMatrix: () -> Unit, onBrand: (String) -> Unit, onSearch: () -> Unit,
+    app: AppViewModel, kind: DeviceKind, onBack: () -> Unit, onMatrix: () -> Unit, onBrand: (String) -> Unit, onSearch: () -> Unit, onWifi: () -> Unit,
 ) {
     val brands by produceState<List<String>?>(null, kind) { value = app.brands(kind) }
     var query by rememberSaveable { mutableStateOf("") }
     Page(kind.title(), onBack) {
+        if (kind == DeviceKind.TV || kind == DeviceKind.STREAMING) RowItem(
+            stringResource(R.string.tv_wifi), Modifier.testTag("tv_wifi"), stringResource(R.string.tv_wifi_body), R.drawable.ic_wifi, onClick = onWifi,
+        )
         RowItem(stringResource(R.string.auto_search), Modifier.testTag("auto_search"), stringResource(R.string.auto_search_body), R.drawable.ic_auto, onClick = onSearch)
         Hero(stringResource(R.string.brand_title))
         val all = brands

@@ -77,6 +77,7 @@ import app.matrixremote.R
 import app.matrixremote.access.Access
 import app.matrixremote.access.AccessManager
 import app.matrixremote.data.AppViewModel
+import app.matrixremote.data.TvViewModel
 import app.matrixremote.data.Language
 import app.matrixremote.data.ScanData
 import app.matrixremote.data.ThemeMode
@@ -198,7 +199,7 @@ private fun SendLed(app: AppViewModel) {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun RemoteScreen(
-    app: AppViewModel, access: AccessManager, onBack: (() -> Unit)?, onPaywall: () -> Unit, onProfiles: () -> Unit, onSettings: () -> Unit,
+    app: AppViewModel, tv: TvViewModel, access: AccessManager, onBack: (() -> Unit)?, onPaywall: () -> Unit, onProfiles: () -> Unit, onSettings: () -> Unit,
     onAdd: () -> Unit, onWizard: (String, Button) -> Unit,
 ) {
     val data by app.data.collectAsStateWithLifecycle()
@@ -210,7 +211,7 @@ fun RemoteScreen(
         stringResource(R.string.app_name), onBack,
         titleContent = profile?.let { p -> { DeviceTitle(p, onProfiles) } },
         actions = {
-            if (profile != null && (profile.ac == null || profile.allButtons.isNotEmpty() || profile.extras.isNotEmpty())) IconButton({ editing = !editing }, Modifier.testTag("edit_start")) {
+            if (profile != null && ((profile.ac == null && profile.tv == null) || profile.allButtons.isNotEmpty() || profile.extras.isNotEmpty())) IconButton({ editing = !editing }, Modifier.testTag("edit_start")) {
                 Icon(
                     painterResource(if (editing) R.drawable.ic_check else R.drawable.ic_edit), stringResource(if (editing) R.string.edit_done else R.string.edit_title),
                     tint = if (editing) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
@@ -221,7 +222,7 @@ fun RemoteScreen(
             }
         },
     ) {
-        if (!app.hasEmitter) ErrorText(stringResource(R.string.err_no_emitter))
+        if (!app.hasEmitter && profile?.tv == null) ErrorText(stringResource(R.string.err_no_emitter))
         error?.let {
             ErrorText(stringResource(it.text()))
             TextButton(app::clearError) { Text(stringResource(R.string.ok)) }
@@ -248,7 +249,8 @@ fun RemoteScreen(
             Heading(stringResource(R.string.edit_title))
             Note(stringResource(R.string.edit_body))
             Primary(stringResource(R.string.edit_done), Modifier.testTag("edit_done")) { editing = false }
-        } else SendLed(app)
+        } else if (profile.tv == null) SendLed(app)
+        if (!editing) profile.tv?.let { TvPanel(tv, profile.id, it, haptics) }
         if (!editing) profile.ac?.let { AcPanel(app, profile.id, it, haptics) }
         // خارج الريسيفر نعرض الأزرار الموجودة فقط، ففي وضع التعديل يظهر الباقي.
         val hideMissing = profile.kind != DeviceKind.RECEIVER && !editing
@@ -472,7 +474,7 @@ fun ProfilesScreen(app: AppViewModel, onBack: () -> Unit, onOpen: () -> Unit, on
         if (profiles.isEmpty()) Note(stringResource(R.string.devices_empty))
         for (p in profiles) RowItem(
             p.name, Modifier.testTag("device_${p.id}"),
-            p.ac?.let { stringResource(R.string.ac_info, it.protocol.label) }
+            if (p.tv != null) stringResource(R.string.tv_info, p.tv!!.host) else p.ac?.let { stringResource(R.string.ac_info, it.protocol.label) }
                 ?: stringResource(R.string.profile_info, p.kind.title(), p.allButtons.size.plus(p.extras.size).toString()),
             p.kind.icon(), active = p.id == data?.active?.id,
             trailing = {
@@ -657,7 +659,7 @@ private fun Label(text: String) = Text(
 
 /** اختيار واحد من قيم قليلة. */
 @Composable
-private fun <T> Choice(options: List<Pair<T, String>>, value: T, tag: String, onPick: (T) -> Unit) = Row(
+fun <T> Choice(options: List<Pair<T, String>>, value: T, tag: String, onPick: (T) -> Unit) = Row(
     Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(4.dp).selectableGroup(),
     Arrangement.spacedBy(4.dp),
 ) {
@@ -822,7 +824,6 @@ private val SKETCH = """
 
 // ---------- الواي فاي التجريبي ----------
 
-private const val LOCAL_NETWORK_API = 37
 
 @Composable
 fun WifiScreen(vm: WifiViewModel, app: AppViewModel, onBack: () -> Unit) {

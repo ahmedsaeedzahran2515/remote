@@ -23,6 +23,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import app.matrixremote.data.AppGraph
 import app.matrixremote.data.AppViewModel
 import app.matrixremote.data.ScanViewModel
+import app.matrixremote.data.TvViewModel
 import app.matrixremote.data.WifiViewModel
 import app.matrixremote.data.WizardViewModel
 import app.matrixremote.ir.DeviceKind
@@ -43,6 +44,7 @@ import app.matrixremote.ui.RemoteScreen
 import app.matrixremote.ui.ScanScreen
 import app.matrixremote.ui.SettingsScreen
 import app.matrixremote.ui.TryScreen
+import app.matrixremote.ui.TvAddScreen
 import app.matrixremote.ui.WelcomeScreen
 import app.matrixremote.ui.WifiScreen
 import app.matrixremote.ui.WizardScreen
@@ -73,6 +75,7 @@ private object Route {
     const val HELP = "help"
     const val WIFI = "wifi"
     const val WIZARD = "wizard"
+    const val TV = "tv"
     const val PAYWALL = "paywall"
 
     /** الشاشات التي ترسل أكوادًا. بعد انتهاء التجربة تظهر شاشة الاشتراك مكانها. */
@@ -83,6 +86,7 @@ private object Route {
 private fun App(graph: AppGraph) {
     val app: AppViewModel = viewModel { AppViewModel(graph) }
     val scan: ScanViewModel = viewModel { ScanViewModel(graph) }
+    val tv: TvViewModel = viewModel { TvViewModel(graph) }
     val data by app.data.collectAsStateWithLifecycle()
     val d = data ?: return
     val access by graph.access.state.collectAsStateWithLifecycle()
@@ -116,6 +120,7 @@ private fun App(graph: AppGraph) {
                     app, kind, ::back, onMatrix = { go(Route.MODEL) }, onBrand = { go("${Route.TRY}|$kind|${Uri.encode(it)}") },
                     // التكييف له أنواع محدودة، وتجربتها كلها أسرع من البحث في الأكواد الخام.
                     onSearch = { if (kind == DeviceKind.AC) go("${Route.TRY}|$kind|Other") else search(kind) },
+                    onWifi = { go(Route.TV) },
                 )
                 Route.TRY -> TryScreen(
                     app, kind, Uri.decode(args[2]), ::back, onSaved = { home() }, onSearch = { search(kind) }, onImport = { go(Route.IMPORT) },
@@ -158,13 +163,14 @@ private fun App(graph: AppGraph) {
                     val wifi: WifiViewModel = viewModel { WifiViewModel(graph) }
                     WifiScreen(wifi, app, ::back)
                 }
+                Route.TV -> TvAddScreen(tv, ::back) { home() }
                 Route.WIZARD -> {
                     val (_, id, target) = args
                     val vm: WizardViewModel = viewModel(key = "wizard-$id") { WizardViewModel(graph, id) }
                     WizardScreen(vm, app, target.ifEmpty { null }, ::back)
                 }
                 else -> RemoteScreen(
-                    app, graph.access, backOrNull, onPaywall = { go(Route.PAYWALL) },
+                    app, tv, graph.access, backOrNull, onPaywall = { go(Route.PAYWALL) },
                     onProfiles = { go(Route.PROFILES) }, onSettings = { go(Route.SETTINGS) },
                     onAdd = { go(Route.ADD) },
                     onWizard = { id, b -> go("${Route.WIZARD}|$id|${b.key}") },

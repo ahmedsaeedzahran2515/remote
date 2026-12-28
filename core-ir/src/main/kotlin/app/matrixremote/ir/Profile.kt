@@ -4,6 +4,14 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 
+enum class TvType { SAMSUNG, LG, ANDROID }
+
+/** [token] و[pin] سر الإقران مع هذا الموبايل، فلا يخرجان في ملف مشاركة أو نسخة احتياطية. */
+@Serializable
+data class TvLink(val type: TvType, val host: String, val token: String = "", val pin: String = "") {
+    fun unpaired() = copy(token = "", pin = "")
+}
+
 @Serializable
 data class ExtraCode(val name: String, val code: IrCode)
 
@@ -26,6 +34,8 @@ data class Profile(
     val kind: DeviceKind = DeviceKind.RECEIVER,
     /** تحكم التكييف الكامل، بجانب أي أزرار. */
     val ac: AcSetup? = null,
+    /** تلفزيون سمارت على الواي فاي بدل الأشعة. */
+    val tv: TvLink? = null,
 ) {
     /** عنوان المعالج: المكتشف، أو عنوان أغلب الأزرار في بروفايل مستورد. */
     val wizardAddress: Int?
@@ -74,6 +84,9 @@ data class Profile(
         if (old == null || old in buttons.values || extras.any { it.code == old }) this
         else copy(extras = listOf(ExtraCode(name, old)) + extras)
 
+    /** نسخة تصلح لموبايل آخر: بلا موضع المعالج ولا أسرار الإقران. */
+    fun portable(): Profile = copy(buttons = allButtons, wizard = null, tv = tv?.unpaired())
+
     companion object {
         const val MAX_NAME = 14
 
@@ -98,7 +111,7 @@ private val prettyJson = Json { prettyPrint = true }
 
 /** نتيجة المعالج تدخل في الأزرار، أما موضع التقدم فلا يصدَّر. */
 fun Profile.export(): String =
-    prettyJson.encodeToString(ProfileFile(ProfileFile.FORMAT, ProfileFile.VERSION, copy(buttons = allButtons, wizard = null)))
+    prettyJson.encodeToString(ProfileFile(ProfileFile.FORMAT, ProfileFile.VERSION, portable()))
 
 internal fun parseProfileFile(text: String): ProfileFile {
     val f = irJson.decodeFromString<ProfileFile>(text)

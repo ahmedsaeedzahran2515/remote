@@ -29,8 +29,14 @@ import app.matrixremote.ir.IrCode
 import app.matrixremote.ir.Nec
 import app.matrixremote.ir.ScanPhase
 import app.matrixremote.ir.ScanPlan
+import app.matrixremote.ir.TvLink
+import app.matrixremote.ir.TvType
 import app.matrixremote.ir.VirtualReceiver
+import app.matrixremote.ir.export
 import app.matrixremote.ir.toSignal
+import app.matrixremote.wifi.TvClient
+import app.matrixremote.wifi.TvFound
+import app.matrixremote.wifi.TvState
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.job
@@ -430,6 +436,59 @@ class AppFlowTest {
         until { api.results.size == 2 }
         assertTrue(api.results[0].startsWith("TV BenQ ") && api.results[0].endsWith(" false"), "${api.results}")
         assertTrue(api.results[1].endsWith(" true"))
+    }
+
+    @Test fun smartTvIsFoundPairedAndControlledWithoutInfrared() {
+        tx.emitter = false
+        val pressed = java.util.concurrent.CopyOnWriteArrayList<Button>()
+        val links = java.util.concurrent.CopyOnWriteArrayList<TvLink>()
+        val codes = kotlinx.coroutines.channels.Channel<String>(kotlinx.coroutines.channels.Channel.UNLIMITED)
+        val app = graph.context as MatrixApp
+        graph = AppGraph(
+            app, tx, storeDir + "tv", null, shop, tvs = { kotlinx.coroutines.flow.flowOf(TvFound(TvType.ANDROID, "10.0.0.5", "Hall")) },
+            tvFactory = { link, _ ->
+                links += link
+                object : TvClient {
+                    override val keys = setOf(Button.OK, Button.HOME, Button.VOL_UP, Button.VOL_DOWN)
+                    override suspend fun run(onState: (TvState) -> Unit, paired: (TvLink) -> Unit): Nothing {
+                        if (link.token.isEmpty()) {
+                            onState(TvState.EnterCode(false))
+                            assertEquals("ab12cd", codes.receive())
+                            paired(link.copy(token = "t", pin = "p"))
+                        }
+                        onState(TvState.Ready)
+                        kotlinx.coroutines.awaitCancellation()
+                    }
+                    override suspend fun press(button: Button) { pressed += button }
+                    override fun code(text: String) { codes.trySend(text) }
+                }
+            },
+        )
+        app.replaceGraph(graph)
+        launch()
+        click("skip")
+        click("home_scan")
+        click("kind_TV")
+        click("tv_wifi")
+        click("tv_search")
+        click("tv_10.0.0.5")
+        await("tv_code")
+        rule.onNodeWithTag("tv_code").performScrollTo().performTextInput("AB12CD")
+        click("tv_code_send")
+        until { !exists("tv_code") }
+        click("btn_HOME")
+        until { pressed.toList() == listOf(Button.HOME) }
+        until { active().tv == TvLink(TvType.ANDROID, "10.0.0.5", "t", "p") }
+        assertTrue(tx.sent.isEmpty())
+        // الخروج يقطع الاتصال، والرجوع يتصل بالسر المحفوظ بدون كود.
+        val n = links.size
+        scenario!!.moveToState(Lifecycle.State.CREATED)
+        scenario!!.moveToState(Lifecycle.State.RESUMED)
+        until { links.size > n && links.last().token == "t" }
+        click("btn_OK")
+        until { pressed.lastOrNull() == Button.OK }
+        // سر الإقران لا يخرج في ملف المشاركة.
+        assertTrue("\"t\"" !in active().export() && "10.0.0.5" in active().export())
     }
 
     @Test fun airConditionerSendsItsWholeStateAndRemembersIt() {

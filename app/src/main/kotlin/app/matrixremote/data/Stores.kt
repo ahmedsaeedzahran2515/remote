@@ -12,6 +12,7 @@ import app.matrixremote.ir.Profile
 import app.matrixremote.ir.RemoteSet
 import app.matrixremote.ir.ScanRunner
 import app.matrixremote.ir.ScanState
+import app.matrixremote.wifi.TvIdentity
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
@@ -86,7 +87,10 @@ internal class JsonSerializer<T>(private val serializer: KSerializer<T>, overrid
 class Stores(context: Context, scope: CoroutineScope, dirName: String) {
     private val dir = File(context.filesDir, dirName)
 
-    private fun <T> store(scope: CoroutineScope, name: String, serializer: KSerializer<T>, default: T): DataStore<T> =
+    /** خارج مجلد النسخ الاحتياطي: مفتاح هذا الموبايل لا ينتقل لغيره. */
+    private val private = File(context.noBackupFilesDir, dirName)
+
+    private fun <T> store(scope: CoroutineScope, name: String, serializer: KSerializer<T>, default: T, dir: File = this.dir): DataStore<T> =
         DataStoreFactory.create(
             serializer = JsonSerializer(serializer, default),
             corruptionHandler = ReplaceFileCorruptionHandler { default },
@@ -96,6 +100,7 @@ class Stores(context: Context, scope: CoroutineScope, dirName: String) {
 
     val app = store(scope, "app", AppData.serializer(), AppData())
     val scan = store(scope, "scan", ScanData.serializer(), ScanData())
+    val tvIdentity = store(scope, "tv", TvIdentity.serializer(), TvIdentity(), private)
     val access = store(scope, "access", AccessData.serializer(), AccessData())
     val imports = store(scope, "imports", kotlinx.serialization.builtins.ListSerializer(RemoteSet.serializer()), emptyList())
 }

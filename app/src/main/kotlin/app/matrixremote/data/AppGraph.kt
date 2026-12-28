@@ -24,9 +24,16 @@ import app.matrixremote.ir.RemoteSet
 import app.matrixremote.ir.SatelliteFile
 import app.matrixremote.ir.ScanPlan
 import app.matrixremote.ir.SentRecord
+import app.matrixremote.ir.TvLink
+import app.matrixremote.ir.TvType
+import app.matrixremote.wifi.TvClient
+import app.matrixremote.wifi.TvFound
+import app.matrixremote.wifi.TvIdentity
+import app.matrixremote.wifi.discoverTvs
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -46,10 +53,24 @@ class AppGraph(
     val context: Context, val transmitter: IrTransmitter, storeDir: String = "datastore",
     private val api: AccessApi? = BuildConfig.API_BASE.takeIf { it.isNotEmpty() }?.let(::HttpAccessApi),
     store: Store = PlayStore(context), clock: () -> Long = System::currentTimeMillis,
+    val tvs: (Context) -> Flow<TvFound> = ::discoverTvs,
+    private val tvFactory: (TvLink, TvIdentity) -> TvClient = TvClient::of,
 ) {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val stores = Stores(context, scope, storeDir)
     val access = AccessManager(stores.access, api, store, deviceId(context), BuildConfig.VERSION_CODE, transmitter.hasEmitter(), scope, clock)
+
+    /** المفتاح يُنشأ عند أول تلفزيون أندرويد فقط، لأن إنشاءه بطيء. */
+    suspend fun tvClient(link: TvLink): TvClient {
+        val identity = if (link.type != TvType.ANDROID) TvIdentity() else withContext(Dispatchers.Default) {
+            stores.tvIdentity.updateData { if (it.isEmpty) TvIdentity.create() else it }
+        }
+        return tvFactory(link, identity)
+    }
+
+    fun saveTv(id: String, link: TvLink) {
+        scope.launch { stores.app.updateData { d -> d.copy(profiles = d.profiles.map { if (it.id == id && it.tv != null) it.copy(tv = link) else it }) } }
+    }
 
     val canShareResults = api != null
 
