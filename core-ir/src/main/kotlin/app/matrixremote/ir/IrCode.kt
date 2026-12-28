@@ -30,6 +30,13 @@ sealed interface IrCode {
         val hasValidCommand: Boolean get() = command xor (value and 0xFF) == 0xFF
     }
 
+    /** كود ببروتوكول معروف غير NEC القياسي. */
+    @Serializable
+    @SerialName("proto")
+    data class Coded(val protocol: IrProtocol, val address: Int, val command: Int) : IrCode {
+        val isValid: Boolean get() = protocol.accepts(address, command)
+    }
+
     /** توقيتات خام بأي تردد. */
     @Serializable
     @SerialName("raw")
@@ -42,6 +49,7 @@ fun Int.hex8(): String = "0x%02X".format(this and 0xFF)
 
 fun IrCode.describe(): String = when (this) {
     is IrCode.Nec -> value.hex32()
+    is IrCode.Coded -> "$protocol %X:%X".format(address, command)
     is IrCode.Raw -> "raw ${timings.size} @ ${carrierHz}Hz #%08X".format(timings.hashCode())
 }
 

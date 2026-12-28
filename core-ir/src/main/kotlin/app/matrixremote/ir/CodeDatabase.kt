@@ -148,9 +148,15 @@ data class RemoteSet(
     fun codeFor(button: Button): IrCode? = entries.firstOrNull { it.button == button }?.code
 
     /** أول زر آمن متاح للاختبار. لا يرجع Power أبدًا. */
-    fun testEntry(isPower: (IrCode) -> Boolean): CodeEntry? = Button.scanTestOrder.firstNotNullOfOrNull { b ->
+    fun testEntry(isPower: (IrCode) -> Boolean): CodeEntry? = testEntry(Button.scanTestOrder, isPower)
+
+    fun testEntry(order: List<Button>, isPower: (IrCode) -> Boolean): CodeEntry? = order.firstNotNullOfOrNull { b ->
         entries.firstOrNull { it.button == b && !isPower(it.code) }
     }
+
+    /** لجهاز بلا قائمة (مروحة أو تكييف): أي زر مسمى ليس Power. */
+    fun deviceTestEntry(isPower: (IrCode) -> Boolean): CodeEntry? = testEntry(Button.deviceTestOrder, isPower)
+        ?: entries.firstOrNull { it.label != null && !isPower(it.code) && !Button.looksLikePower(it.label) }
 }
 
 data class LabelledSource(val label: String, val source: String)
@@ -159,8 +165,11 @@ class CodeDatabase(
     val matrix: MatrixFile,
     val satellite: SatelliteFile,
     imported: List<RemoteSet> = emptyList(),
+    /** ريموتات اتجربت على جهاز فعلي. تأتي أول البحث. */
+    val verified: List<RemoteSet> = emptyList(),
+    /** ليست null لنوع غير الريسيفر: ريموتات هذا النوع بدل ريموتات الستالايت. */
+    private val device: List<RemoteSet>? = null,
 ) {
-    /** مجموعات الملف المرفق أولًا، ثم المستورد من المستخدم، ثم باقي القاعدة. */
     /**
      * موديلات الملف، ومعها S4+ الذي لم يذكره الملف. اختيار الموديل للعرض والتقرير فقط ولا يغير البحث.
      */
@@ -168,13 +177,14 @@ class CodeDatabase(
         if (m.model == "S4" && matrix.models.none { it.model == "S4+" }) listOf(m, MatrixModel("S4+")) else listOf(m)
     }
 
-    val remotes: List<RemoteSet> = matrix.remotes.map(::toSet) + imported + satellite.remotes.map(::toSet)
+    /** المجرّب أولًا، ثم مجموعات الملف المرفق، ثم المستورد من المستخدم، ثم باقي القاعدة. */
+    val remotes: List<RemoteSet> = if (device != null) device + imported else verified + matrix.remotes.map(::toSet) + imported + satellite.remotes.map(::toSet)
 
     private val labels: Map<IrCode, List<LabelledSource>> = buildMap<IrCode, MutableList<LabelledSource>> {
         for (r in remotes) for (e in r.entries) {
             if (e.label != null) getOrPut(e.code) { mutableListOf() } += LabelledSource(e.label, r.name)
         }
-        for (c in matrix.conflicts) for ((source, label) in c.labels) {
+        if (device == null) for (c in matrix.conflicts) for ((source, label) in c.labels) {
             if (label.equals("Unknown", ignoreCase = true)) continue
             val list = getOrPut(IrCode.Nec(parseHex32(c.nec32Msb)!!)) { mutableListOf() }
             if (list.none { it.source.startsWith(source) || source.startsWith(it.source) }) {
@@ -190,13 +200,14 @@ class CodeDatabase(
     val powerCommands: Set<Int> = powerCodes.filterIsInstance<IrCode.Nec>().map { it.command }.toSet()
 
     val knownAddresses: List<Int> = (
-        matrix.scanOrder.map { it.address } +
+        verified.mapNotNull { r -> (r.entries.firstOrNull()?.code as? IrCode.Nec)?.address } +
+            (if (device == null) matrix.scanOrder.map { it.address } else emptyList()) +
             remotes.flatMap { r -> r.entries.mapNotNull { (it.code as? IrCode.Nec)?.address } }
         ).distinct()
 
     /** أشهر أوامر MENU: من الملف المرفق أولًا لأنه الأقرب لماتريكس، ثم ترتيب باقي القاعدة. */
     val menuCommands: List<Int> = run {
-        val own = matrix.scanOrder.filter { it.testMenuCode != null }.flatMap { it.codes }.map { it.command } +
+        val own = if (device != null) device.mapNotNull { (it.codeFor(Button.MENU) as? IrCode.Nec)?.command } else matrix.scanOrder.filter { it.testMenuCode != null }.flatMap { it.codes }.map { it.command } +
             matrix.remotes.mapNotNull { (toSet(it).codeFor(Button.MENU) as? IrCode.Nec)?.command }
         val byCount = own.groupingBy { it }.eachCount().entries.sortedByDescending { it.value }.map { it.key }
         (byCount + satellite.menuCommandRank.map { it.removePrefix("0x").toInt(16) })

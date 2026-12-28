@@ -45,6 +45,8 @@ enum class Button(val key: String) {
     @SerialName("FORWARD") FORWARD("FORWARD"),
     @SerialName("RECORD") RECORD("RECORD"),
     @SerialName("USB") USB("USB"),
+    @SerialName("SOURCE") SOURCE("SOURCE"),
+    @SerialName("HOME") HOME("HOME"),
     ;
 
     val repeats: Boolean
@@ -56,6 +58,9 @@ enum class Button(val key: String) {
 
         /** أزرار اختبار آمنة بترتيب الأفضلية: أثرها يظهر على الشاشة ولا تغلق الجهاز. */
         val scanTestOrder = listOf(MENU, INFO, EPG) + digits
+
+        /** لأجهزة غير الريسيفر: أزرار لها أثر واضح ولا تغلق الجهاز. */
+        val deviceTestOrder = listOf(MUTE, VOL_UP, SOURCE, MENU, INFO, HOME, EPG) + digits + listOf(VOL_DOWN, UP, OK)
 
         fun fromKey(key: String): Button? = byKey[key]
 
@@ -72,10 +77,10 @@ enum class Button(val key: String) {
             put(RIGHT, "CURSORRIGHT", "ARROWRIGHT", "DPADRIGHT")
             put(MENU, "MAINMENU")
             put(BACK, "RETURN")
-            put(CH_UP, "CH+", "CHANNEL+", "CHANNELUP", "CHNEXT", "PROG+", "PROGUP", "P+", "PR+")
+            put(CH_UP, "CHNEXT", "CHUP", "CH+", "CHANNEL+", "CHANNELUP", "PROG+", "PROGUP", "P+", "PR+")
             put(CH_DOWN, "CH-", "CHANNEL-", "CHANNELDOWN", "CHPREV", "CHDN", "PROG-", "PROGDOWN", "P-", "PR-")
             put(VOL_UP, "VOL+", "VOLUME+", "VOLUMEUP")
-            put(VOL_DOWN, "VOL-", "VOLUME-", "VOLUMEDOWN", "VOLDN")
+            put(VOL_DOWN, "VOL-", "VOLUME-", "VOLUMEDOWN", "VOLDN", "VOLUMEDN")
             put(INFO, "INFORMATION", "I")
             put(EPG, "GUIDE")
             put(TV_RADIO, "TVR", "TVRAD")
@@ -87,6 +92,8 @@ enum class Button(val key: String) {
             put(REWIND, "REW", "FASTREWIND", "FR", "REV", "FASTBACKWARD")
             put(FORWARD, "FF", "FASTFORWARD", "FWD")
             put(RECORD, "REC")
+            put(SOURCE, "INPUT", "TVAV", "AVTV", "TVVIDEO", "INPUTSOURCE", "SOURCES")
+            put(HOME, "SMARTHUB", "HOMEMENU")
         }
 
         private fun normalize(label: String): String {

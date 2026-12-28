@@ -40,10 +40,13 @@ class IrSender(
 ) {
     private val lock = Mutex()
     private var readyAt = Long.MIN_VALUE
+    private var toggle = false
+
+    @Synchronized private fun nextToggle(): Boolean = toggle.also { toggle = !it }
 
     /** يرجع وقت بداية الإرسال. */
     suspend fun send(code: IrCode, carrierOverride: Int? = null): Long =
-        sendSignal(code.toSignal(carrierOverride), code.describe())
+        sendSignal(code.toSignal(carrierOverride, nextToggle()), code.describe())
 
     /**
      * ضغط مطوّل: إطار كامل ثم تكرار كل 108ms من بداية الإطار السابق حتى إلغاء الـ coroutine.
@@ -51,8 +54,8 @@ class IrSender(
      */
     suspend fun hold(code: IrCode, fullFrames: Boolean) {
         // الضغطة السريعة جدًا لازم تخرج إطارها الأول كاملًا.
-        var start = withContext(NonCancellable) { send(code) }
-        val signal = code.toSignal()
+        val signal = code.toSignal(toggle = nextToggle())
+        var start = withContext(NonCancellable) { sendSignal(signal, code.describe()) }
         val full = fullFrames || code !is IrCode.Nec
         val next = if (full) signal else IrSignal(signal.carrierHz, Nec.repeatPattern())
         val period = maxOf(Nec.FRAME_PERIOD_MS, signal.durationUs / 1000 + MIN_GAP_MS)

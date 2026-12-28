@@ -80,6 +80,7 @@ object Importers {
         all.forEach {
             when (it) {
                 is IrCode.Nec -> if (!it.hasValidCommand) throw ImportFailure(ImportError.BAD_INVERSE, it.value.hex32())
+                is IrCode.Coded -> if (!it.isValid) throw ImportFailure(ImportError.CORRUPT, it.describe().take(40))
                 is IrCode.Raw -> if (!validRaw(it.carrierHz, it.timings)) throw ImportFailure(ImportError.CORRUPT)
             }
         }
@@ -123,8 +124,8 @@ object Importers {
     private fun flipperParsed(kv: Map<String, String>, irPlus: Boolean): IrCode? {
         val a = hexBytes(kv["address"]) ?: return null
         val c = hexBytes(kv["command"]) ?: return null
+        if (kv["protocol"] !in setOf("NEC", "NECext")) return flipperCoded(kv["protocol"], a, c)
         val value = when {
-            kv["protocol"] !in setOf("NEC", "NECext") -> return null
             irPlus -> bytes(a[1], a[0], c[1], c[0])
             kv["protocol"] == "NEC" -> {
                 val ra = Nec.reverse8(a[0])
@@ -134,14 +135,29 @@ object Importers {
             else -> bytes(Nec.reverse8(a[0]), Nec.reverse8(a[1]), Nec.reverse8(c[0]), Nec.reverse8(c[1]))
         }
         return IrCode.Nec(value).takeIf { it.hasValidCommand }
+            ?: IrCode.Coded(IrProtocol.NEC32, a[0] or (a[1] shl 8), c[0] or (c[1] shl 8)).takeIf { !irPlus }
     }
+
+    private fun flipperCoded(name: String?, a: List<Int>, c: List<Int>): IrCode? {
+        val protocol = when (name) {
+            "SIRC" -> IrProtocol.SIRC12
+            "Samsung32", "RC5", "RC5X", "RC6", "SIRC15", "SIRC20", "Kaseikyo", "NEC42", "Pioneer" -> IrProtocol.valueOf(name.uppercase())
+            else -> return null
+        }
+        fun number(b: List<Int>) = b.take(4).foldIndexed(0) { i, v, x -> v or (x shl (8 * i)) }
+        return IrCode.Coded(protocol, number(a), number(c)).takeIf { it.isValid }
+    }
+
+    /** ملف Flipper واحد من مكتبة التطبيق. */
+    internal fun flipperCodes(text: String): List<Pair<String, IrCode>> = flipper(text).codes
 
     private fun bytes(a: Int, b: Int, c: Int, d: Int) =
         (a and 0xFF shl 24) or (b and 0xFF shl 16) or (c and 0xFF shl 8) or (d and 0xFF)
 
     private fun hexBytes(s: String?): List<Int>? =
         s?.split(' ')?.filter { it.isNotEmpty() }?.map { it.toIntOrNull(16)?.takeIf { v -> v in 0..255 } ?: return null }
-            ?.takeIf { it.size >= 2 }
+            // بعض الملفات تكتب بايتًا واحدًا بدل أربعة.
+            ?.takeIf { it.size in 1..4 }?.let { it + List(4 - it.size) { 0 } }
 
     /** null لو فيه أي قيمة ليست رقمًا أو العدد أكبر من الحد. */
     private fun ints(s: String): List<Int>? {

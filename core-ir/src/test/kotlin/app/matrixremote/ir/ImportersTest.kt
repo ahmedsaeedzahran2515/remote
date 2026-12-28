@@ -39,8 +39,10 @@ class ImportersTest {
     }
 
     @Test fun `unsupported protocols are listed not hidden`() {
-        val r = ok(flipper("NEC", "01 00 00 00", "10 00 00 00") + "#\nname: Other\ntype: parsed\nprotocol: RC5\naddress: 01 00 00 00\ncommand: 02 00 00 00\n")
+        val r = ok(flipper("NEC", "01 00 00 00", "10 00 00 00") + "#\nname: Other\ntype: parsed\nprotocol: RCA\naddress: 01 00 00 00\ncommand: 02 00 00 00\n")
         assertEquals(listOf("Other"), r.skipped)
+        val rc5 = ok(flipper("NEC", "01 00 00 00", "10 00 00 00") + "#\nname: Other\ntype: parsed\nprotocol: RC5\naddress: 01 00 00 00\ncommand: 02 00 00 00\n")
+        assertEquals(IrCode.Coded(IrProtocol.RC5, 1, 2), rc5.codes()["Other"])
     }
 
     @Test fun pronto() {

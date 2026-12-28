@@ -27,7 +27,18 @@ class ScanPlan(val levels: List<ScanLevel>) {
     companion object {
         const val FIRST_RISKY_LEVEL = 4
 
-        fun build(db: CodeDatabase): ScanPlan {
+        /**
+         * خطة نوع غير الريسيفر: 1 ريموتات المكتبة، 2 المستورد. التلفزيون يكمل بنفس المسح المنظم
+         * للريسيفر، أما الأجهزة بلا قائمة فلا معنى لإرسال MENU لها.
+         */
+        fun buildFor(kind: DeviceKind, db: CodeDatabase, library: List<RemoteSet>, imported: List<RemoteSet>): ScanPlan {
+            require(kind != DeviceKind.RECEIVER)
+            return build(db, kind.hasMenu, library.mapNotNull { it.deviceTestEntry(db::isPower)?.code }, imported.mapNotNull { it.deviceTestEntry(db::isPower)?.code })
+        }
+
+        fun build(db: CodeDatabase): ScanPlan = build(db, true, null, null)
+
+        private fun build(db: CodeDatabase, sweep: Boolean, first: List<IrCode>?, second: List<IrCode>?): ScanPlan {
             val menu = db.menuCommands
             val seen = HashSet<IrCode>()
             val levels = mutableListOf<ScanLevel>()
@@ -45,16 +56,21 @@ class ScanPlan(val levels: List<ScanLevel>) {
 
             // 1: أكواد الملف الصريحة، ثم أوامر MENU الشائعة لعناوينه التي لم يذكر لها كودًا.
             val order = db.matrix.scanOrder.sortedBy { it.rank }
+            // المجرّب على جهاز فعلي: أكثر من زر، لأن زر القائمة نفسه قد يكون مستنتجًا.
+            val verified = db.verified.flatMap { r ->
+                listOf(Button.MENU, Button.OK, Button.INFO, Button.N2).mapNotNull(r::codeFor)
+            }
             level(
-                add(
-                    order.asSequence().flatMap { it.codes } +
+                if (first != null) add(first.asSequence()) else add(
+                    verified.asSequence() + order.asSequence().flatMap { it.codes } +
                         order.asSequence().filter { it.testMenuCode == null }
                             .flatMap { e -> menu.map { IrCode.Nec(e.address, it) } },
                 ),
             )
 
             // 2: كود اختبار واحد حقيقي لكل ريموت في القاعدة.
-            level(add(db.remotes.asSequence().mapNotNull { it.testEntry(db::isPower)?.code }))
+            level(add((second ?: db.remotes.mapNotNull { it.testEntry(db::isPower)?.code }).asSequence()))
+            if (!sweep) return ScanPlan(levels)
 
             // 3: تنويعات العناوين المعروفة.
             val variants = db.knownAddresses.flatMap(::addressVariants).distinct()

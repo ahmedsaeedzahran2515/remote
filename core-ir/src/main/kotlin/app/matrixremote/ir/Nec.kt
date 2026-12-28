@@ -54,8 +54,10 @@ object Nec {
 }
 
 /** [carrierOverride] يستخدم عند إعادة البحث بتردد مختلف. */
-fun IrCode.toSignal(carrierOverride: Int? = null): IrSignal = when (this) {
+fun IrCode.toSignal(carrierOverride: Int? = null, toggle: Boolean = false): IrSignal = when (this) {
     is IrCode.Nec -> IrSignal(carrierOverride ?: Nec.CARRIER_HZ, Nec.encode(value))
+    // تردد البروتوكول جزء من تعريفه، فإعادة البحث بتردد آخر لا تغيره.
+    is IrCode.Coded -> protocol.encode(address, command, toggle)
     is IrCode.Raw -> IrSignal(carrierOverride ?: carrierHz, timings.toIntArray())
 }
 

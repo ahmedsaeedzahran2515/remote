@@ -75,7 +75,7 @@ class ProfileEditTest {
         // أي كود معروف كإطفاء في جهاز آخر يكون آخر واحد.
         val power = r.extras.indices.filter { TestData.db.isPower(r.extras[it].code) }
         assertTrue(power.all { it >= r.extras.size - power.size })
-        val missing = setOf(Button.PLAY, Button.STOP, Button.REWIND, Button.FORWARD, Button.RECORD)
+        val missing = setOf(Button.PLAY, Button.STOP, Button.REWIND, Button.FORWARD, Button.RECORD, Button.SOURCE, Button.HOME)
         assertEquals(missing, Button.entries.toSet() - r.buttons.keys)
     }
 }
