@@ -1,5 +1,6 @@
 import { type Context, Hono } from 'hono'
 import { html, raw } from 'hono/html'
+import { readContent } from './content.ts'
 import { type Env, readConfig } from './env.ts'
 
 type Lang = 'en' | 'ar'
@@ -77,7 +78,7 @@ const PRIVACY: Record<Lang, Section[]> = {
     ['Your IP address', 'Our hosting provider, Cloudflare, processes your IP address to deliver the service and block abuse. We do not store it with your device record.'],
     ['Who else is involved', 'Google Play handles payment. Cloudflare hosts the server and its database. We do not sell data or share it with anyone else.'],
     ['Optional test results', 'If you turn on "Share test results", the app sends the device type, brand, remote number and whether it worked. We only keep totals. Nothing links a result to you or your phone. It is off until you turn it on.'],
-    ['Permissions in the app', 'The infrared and vibration permissions run the remote. Internet access is used for the subscription check, optional test results and the Wi-Fi TV remote. Local network access is requested only when you add a TV over Wi-Fi.'],
+    ['Permissions in the app', 'The infrared and vibration permissions run the remote. Internet access is used for the subscription check, new remotes and messages from us, optional test results and the Wi-Fi TV remote. Downloading new remotes and messages sends nothing about you or your phone. Local network access is requested only when you add a TV over Wi-Fi.'],
     ['Backups', 'Android may include your saved remotes in your own Google backup. You control that in your phone settings.'],
     ['How long we keep it', 'Records of devices that never subscribed are deleted two years after their last check-in. Our activity log is deleted after 400 days.'],
     ['Deleting your data', 'Send us the support code shown in the app under Settings, and we will delete the record linked to it. Deleting the app removes the remotes stored on your phone.'],
@@ -90,7 +91,7 @@ const PRIVACY: Record<Lang, Section[]> = {
     ['عنوان IP', 'شركة الاستضافة Cloudflare بتعالج عنوان IP عشان توصّل الخدمة وتمنع إساءة الاستخدام. إحنا مش بنخزنه مع سجل جهازك.'],
     ['مين تاني بيشارك', 'Google Play مسؤول عن الدفع. Cloudflare بتستضيف السيرفر وقاعدة البيانات. مش بنبيع البيانات ولا بنشاركها مع حد تاني.'],
     ['نتايج التجربة (اختياري)', 'لو شغّلت "ابعت نتيجة التجربة"، التطبيق بيبعت نوع الجهاز والماركة ورقم الريموت واشتغل ولا لأ. بنحتفظ بالمجموع بس، ومفيش حاجة تربط النتيجة بيك أو بموبايلك. الاختيار ده مقفول لحد ما تشغّله.'],
-    ['أذونات التطبيق', 'إذن الأشعة والاهتزاز لتشغيل الريموت. الإنترنت لفحص الاشتراك ونتايج التجربة الاختيارية وريموت التلفزيون على الواي فاي. إذن الشبكة المحلية بيتطلب بس لما تضيف تلفزيون على الواي فاي.'],
+    ['أذونات التطبيق', 'إذن الأشعة والاهتزاز لتشغيل الريموت. الإنترنت لفحص الاشتراك، وتنزيل الريموتات الجديدة ورسايلنا، ونتايج التجربة الاختيارية وريموت التلفزيون على الواي فاي. تنزيل الريموتات والرسايل مش بيبعت أي حاجة عنك أو عن موبايلك. إذن الشبكة المحلية بيتطلب بس لما تضيف تلفزيون على الواي فاي.'],
     ['النسخ الاحتياطي', 'أندرويد ممكن يضم ريموتاتك لنسختك الاحتياطية على حسابك في Google. تقدر تتحكم في ده من إعدادات الموبايل.'],
     ['بنحتفظ بالبيانات قد إيه', 'سجلات الأجهزة اللي عمرها ما اشتركت بتتمسح بعد سنتين من آخر اتصال. سجل النشاط بيتمسح بعد 400 يوم.'],
     ['حذف بياناتك', 'ابعت لنا كود الدعم الموجود في إعدادات التطبيق، وهنحذف السجل المرتبط بيه. وحذف التطبيق بيمسح الريموتات المحفوظة على موبايلك.'],
@@ -122,10 +123,44 @@ const TERMS: Record<Lang, Section[]> = {
   ],
 }
 
+/** كل نصوص الموقع في مكان واحد. مسار النص (مثل en.home.h1 أو ar.privacy.2.1) هو مفتاح تعديله من اللوحة. */
+const DEFAULTS = {
+  en: { home: T.en, privacy: PRIVACY.en, terms: TERMS.en },
+  ar: { home: T.ar, privacy: PRIVACY.ar, terms: TERMS.ar },
+}
+type Texts = { home: (typeof T)[Lang]; privacy: Section[]; terms: Section[] }
+
+/** نسخة من [v] بعد تطبيق [change] على كل نص، ومعه مساره. */
+function mapTexts(v: unknown, at: string, change: (path: string, text: string) => string): unknown {
+  if (typeof v === 'string') return change(at, v)
+  if (Array.isArray(v)) return v.map((x, i) => mapTexts(x, `${at}.${i}`, change))
+  return Object.fromEntries(Object.entries(v as object).map(([k, x]) => [k, mapTexts(x, `${at}.${k}`, change)]))
+}
+
+export function siteTexts(): Record<string, string> {
+  const all: Record<string, string> = {}
+  for (const lang of ['ar', 'en'] as const) mapTexts(DEFAULTS[lang], lang, (path, text) => (all[path] = text))
+  return all
+}
+
+interface Site { t: Texts; playUrl: string; email: string; updated: string }
+
+/** النصوص الأصلية وفوقها تعديلات اللوحة. لو القاعدة وقعت، الموقع يفضل شغال بنصوصه الأصلية. */
+async function site(env: Env, lang: Lang, page: Page): Promise<Site> {
+  try {
+    const [cfg, { at, content }] = await Promise.all([readConfig(env.DB), readContent(env.DB)])
+    const changed = Object.keys(content.site).some((k) => k.startsWith(`${lang}.${page}.`))
+    const t = mapTexts(DEFAULTS[lang], lang, (path, text) => content.site[path] ?? text) as Texts
+    return { t, playUrl: cfg.playUrl || env.PLAY_URL, email: cfg.supportEmail, updated: changed ? new Date(at).toISOString().slice(0, 10) : UPDATED }
+  } catch (e) {
+    console.error(e)
+    return { t: DEFAULTS[lang], playUrl: env.PLAY_URL, email: '', updated: UPDATED }
+  }
+}
+
 const path = (lang: Lang, page: Page) => `${lang === 'ar' ? '/ar' : ''}/${page}`
 
-function layout(lang: Lang, page: Page, title: string, body: unknown) {
-  const t = T[lang]
+function layout(t: (typeof T)[Lang], lang: Lang, page: Page, title: string, body: unknown) {
   const to: Lang = lang === 'ar' ? 'en' : 'ar'
   return html`<!doctype html>
 <html lang="${lang}" dir="${lang === 'ar' ? 'rtl' : 'ltr'}">
@@ -156,8 +191,7 @@ function layout(lang: Lang, page: Page, title: string, body: unknown) {
 </html>`
 }
 
-const landing = (lang: Lang, playUrl: string) => {
-  const t = T[lang]
+const landing = (t: (typeof T)[Lang], lang: Lang, playUrl: string) => {
   const shot = (n: string, alt: string) => html`<img src="/shot-${lang}-${n}.webp" alt="${alt}" width="720" height="1402">`
   return html`
 <section class="hero wrap">
@@ -186,12 +220,12 @@ const landing = (lang: Lang, playUrl: string) => {
 </section>`
 }
 
-const legal = (lang: Lang, title: string, sections: Section[], email: string) => {
+const legal = (lang: Lang, title: string, sections: Section[], email: string, updated: string) => {
   const contact: Section = lang === 'ar' ? ['التواصل'] : ['Contact']
   const via = lang === 'ar' ? 'راسلنا من بيانات التواصل في صفحة التطبيق على Google Play.' : 'Use the contact details on the app’s Google Play page.'
   return html`<article class="wrap legal">
   <h1>${title}</h1>
-  <p class="small">${lang === 'ar' ? 'آخر تحديث' : 'Last updated'}: <time datetime="${UPDATED}">${UPDATED}</time></p>
+  <p class="small">${lang === 'ar' ? 'آخر تحديث' : 'Last updated'}: <time datetime="${updated}">${updated}</time></p>
   ${sections.map(([h, ...ps]) => html`<h2>${h}</h2>${ps.map((p) => html`<p>${p}</p>`)}`)}
   <h2>${contact[0]}</h2>
   <p>${email ? html`<a href="mailto:${email}">${email}</a>` : via}</p>
@@ -201,21 +235,21 @@ const legal = (lang: Lang, title: string, sections: Section[], email: string) =>
 export const pages = new Hono<{ Bindings: Env }>()
 
 for (const lang of ['en', 'ar'] as const) {
-  const t = T[lang]
   const cache = (c: Context) => c.header('cache-control', 'public, max-age=300')
-  pages.get(path(lang, ''), (c) => {
+  pages.get(path(lang, ''), async (c) => {
     cache(c)
-    return c.html(layout(lang, '', t.title, landing(lang, c.env.PLAY_URL)))
+    const { t: { home: t }, playUrl } = await site(c.env, lang, '')
+    return c.html(layout(t, lang, '', t.title, landing(t, lang, playUrl)))
   })
   if (lang === 'ar') pages.get('/ar', (c) => c.redirect('/ar/', 301))
-  for (const [page, title, sections] of [
-    ['privacy', lang === 'ar' ? 'سياسة الخصوصية' : 'Privacy policy', PRIVACY[lang]],
-    ['terms', lang === 'ar' ? 'شروط الاستخدام' : 'Terms of use', TERMS[lang]],
+  for (const [page, title] of [
+    ['privacy', lang === 'ar' ? 'سياسة الخصوصية' : 'Privacy policy'],
+    ['terms', lang === 'ar' ? 'شروط الاستخدام' : 'Terms of use'],
   ] as const) {
     pages.get(path(lang, page), async (c) => {
       cache(c)
-      const { supportEmail } = await readConfig(c.env.DB)
-      return c.html(layout(lang, page, `${title} · ${t.name}`, legal(lang, title, sections, supportEmail)))
+      const { t, email, updated } = await site(c.env, lang, page)
+      return c.html(layout(t.home, lang, page, `${title} · ${t.home.name}`, legal(lang, title, t[page], email, updated)))
     })
   }
 }

@@ -1,0 +1,106 @@
+{
+ "format": "matrix-remote-profile",
+ "version": 1,
+ "profile": {
+  "id": "x",
+  "name": "صالة",
+  "source": "",
+  "confidence": "",
+  "kind": "TV",
+  "buttons": {
+   "POWER": {
+    "type": "nec",
+    "value": "0x00FF906F"
+   },
+   "MUTE": {
+    "type": "proto",
+    "protocol": "NEC32",
+    "address": 4660,
+    "command": 43981
+   },
+   "VOL_UP": {
+    "type": "proto",
+    "protocol": "NEC42",
+    "address": 6844,
+    "command": 90
+   },
+   "VOL_DOWN": {
+    "type": "proto",
+    "protocol": "SAMSUNG32",
+    "address": 7,
+    "command": 2
+   },
+   "CH_UP": {
+    "type": "proto",
+    "protocol": "RC5",
+    "address": 20,
+    "command": 53
+   },
+   "CH_DOWN": {
+    "type": "proto",
+    "protocol": "RC5X",
+    "address": 0,
+    "command": 12
+   },
+   "OK": {
+    "type": "proto",
+    "protocol": "RC6",
+    "address": 4,
+    "command": 200
+   },
+   "MENU": {
+    "type": "proto",
+    "protocol": "SIRC12",
+    "address": 1,
+    "command": 21
+   },
+   "1": {
+    "type": "proto",
+    "protocol": "SIRC15",
+    "address": 151,
+    "command": 37
+   },
+   "2": {
+    "type": "proto",
+    "protocol": "SIRC20",
+    "address": 7994,
+    "command": 127
+   },
+   "3": {
+    "type": "proto",
+    "protocol": "KASEIKYO",
+    "address": 33562624,
+    "command": 61
+   },
+   "4": {
+    "type": "proto",
+    "protocol": "PIONEER",
+    "address": 165,
+    "command": 28
+   }
+  },
+  "extras": [
+   {
+    "name": "Sleep timer",
+    "code": {
+     "type": "raw",
+     "carrierHz": 38000,
+     "timings": [
+      9000,
+      4500,
+      560,
+      560,
+      560
+     ]
+    }
+   },
+   {
+    "name": "وضع الألعاب",
+    "code": {
+     "type": "nec",
+     "value": "0x10EF8877"
+    }
+   }
+  ]
+ }
+}

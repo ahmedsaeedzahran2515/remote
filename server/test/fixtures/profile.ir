@@ -1,0 +1,86 @@
+Filetype: IR signals file
+Version: 1
+#
+name: 1
+type: parsed
+protocol: SIRC15
+address: 97 00 00 00
+command: 25 00 00 00
+#
+name: 2
+type: parsed
+protocol: SIRC20
+address: 3A 1F 00 00
+command: 7F 00 00 00
+#
+name: 3
+type: parsed
+protocol: Kaseikyo
+address: 00 20 00 02
+command: 3D 00 00 00
+#
+name: 4
+type: parsed
+protocol: Pioneer
+address: A5 00 00 00
+command: 1C 00 00 00
+#
+name: POWER
+type: parsed
+protocol: NECext
+address: 00 FF 00 00
+command: 09 F6 00 00
+#
+name: MUTE
+type: parsed
+protocol: NECext
+address: 34 12 00 00
+command: CD AB 00 00
+#
+name: VOL_UP
+type: parsed
+protocol: NEC42
+address: BC 1A 00 00
+command: 5A 00 00 00
+#
+name: VOL_DOWN
+type: parsed
+protocol: Samsung32
+address: 07 00 00 00
+command: 02 00 00 00
+#
+name: CH_UP
+type: parsed
+protocol: RC5
+address: 14 00 00 00
+command: 35 00 00 00
+#
+name: CH_DOWN
+type: parsed
+protocol: RC5X
+address: 00 00 00 00
+command: 0C 00 00 00
+#
+name: OK
+type: parsed
+protocol: RC6
+address: 04 00 00 00
+command: C8 00 00 00
+#
+name: MENU
+type: parsed
+protocol: SIRC
+address: 01 00 00 00
+command: 15 00 00 00
+#
+name: Sleep timer
+type: raw
+frequency: 38000
+duty_cycle: 0.330000
+data: 9000 4500 560 560 560
+#
+name: وضع الألعاب
+type: parsed
+protocol: NECext
+address: 08 F7 00 00
+command: 11 EE 00 00

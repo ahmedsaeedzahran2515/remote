@@ -24,12 +24,20 @@ export async function sameSecret(a: string, b: string): Promise<boolean> {
   return diff === 0
 }
 
-export interface Config { trialHours: number; minVersion: number; supportEmail: string }
+export interface Config {
+  trialHours: number; minVersion: number; supportEmail: string
+  /** مفتوح للكل مجانًا لحد الوقت ده. 0 يعني لأ. */
+  freeUntil: number
+  playUrl: string
+}
 
 export async function readConfig(db: D1Database): Promise<Config> {
   const { results } = await db.prepare('SELECT key, value FROM config').all<{ key: string; value: string }>()
   const m = new Map(results.map((r) => [r.key, r.value]))
-  return { trialHours: Number(m.get('trial_hours') ?? 24), minVersion: Number(m.get('min_version') ?? 0), supportEmail: m.get('support_email') ?? '' }
+  return {
+    trialHours: Number(m.get('trial_hours') ?? 24), minVersion: Number(m.get('min_version') ?? 0), supportEmail: m.get('support_email') ?? '',
+    freeUntil: Number(m.get('free_until') ?? 0), playUrl: m.get('play_url') ?? '',
+  }
 }
 
 export const logEvent = (db: D1Database, at: number, kind: string, deviceId: string | null, detail = '') =>

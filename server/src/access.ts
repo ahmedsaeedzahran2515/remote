@@ -58,7 +58,9 @@ export function statusOf(d: Device, purchases: Purchase[], now: number): { statu
   if (purchase) return { status: 'subscribed', accessUntil: purchase.expires_at, purchase }
   if ((d.granted_until ?? 0) > now) return { status: 'granted', accessUntil: d.granted_until!, purchase: null }
   if (d.trial_ends_at > now) return { status: 'trial', accessUntil: d.trial_ends_at, purchase: null }
-  return { status: 'expired', accessUntil: Math.max(d.trial_ends_at, d.granted_until ?? 0, purchases[0]?.expires_at ?? 0), purchase: purchases[0] ?? null }
+  // اشتراك موقوف أو مسترد قد يكون تاريخ انتهائه لسه جاي. المنتهي منتهي دلوقتي.
+  const ended = Math.max(d.trial_ends_at, d.granted_until ?? 0, purchases[0]?.expires_at ?? 0)
+  return { status: 'expired', accessUntil: Math.min(ended, now), purchase: purchases[0] ?? null }
 }
 
 /** حالة الجهاز بعد مراجعة Google لو اشتراك كان ساريًا وانتهت مدته المسجلة عندنا. */

@@ -1,7 +1,10 @@
 import { type Context, Hono } from 'hono'
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie'
 import { type Device, purchasesOf, refresh, statusOf } from './access.ts'
+import { BadCodes, parseRemote } from './codes.ts'
+import { AC_PROTOCOLS, BadContent, bumpLibrary, checkContent, EMPTY, FEATURES, httpsUrl, KINDS, publish, readContent } from './content.ts'
 import { DAY, type Env, hex, logEvent, readConfig, sameSecret, sha256 } from './env.ts'
+import { siteTexts } from './pages.ts'
 
 type C = Context<{ Bindings: Env }>
 const COOKIE = 'rc_admin'
@@ -177,18 +180,124 @@ admin.get('/results', async (c) => {
 })
 
 admin.get('/config', async (c) =>
-  c.json({ ...(await readConfig(c.env.DB)), setup: { google: !!c.env.GOOGLE_SERVICE_ACCOUNT, rtdn: !!c.env.RTDN_KEY, playUrl: !!c.env.PLAY_URL } }))
+  c.json({ ...(await readConfig(c.env.DB)), setup: { google: !!c.env.GOOGLE_SERVICE_ACCOUNT, rtdn: !!c.env.RTDN_KEY, playUrl: !!(c.env.PLAY_URL || (await readConfig(c.env.DB)).playUrl) } }))
 
 admin.put('/config', async (c) => {
   const b = await body(c)
-  const { trialHours, minVersion, supportEmail } = b
+  const { trialHours, minVersion, supportEmail, freeUntil } = b
   if (typeof trialHours !== 'number' || !Number.isInteger(trialHours) || trialHours < 0 || trialHours > 720) return c.json({ error: 'bad_trial' }, 400)
   if (typeof minVersion !== 'number' || !Number.isInteger(minVersion) || minVersion < 0) return c.json({ error: 'bad_version' }, 400)
   if (typeof supportEmail !== 'string' || (supportEmail && !/^[^\s@<>"']{1,64}@[^\s@<>"']{1,190}\.[a-z]{2,}$/i.test(supportEmail))) return c.json({ error: 'bad_email' }, 400)
+  if (typeof freeUntil !== 'number' || !Number.isSafeInteger(freeUntil) || freeUntil < 0 || freeUntil > Date.now() + 366 * DAY) return c.json({ error: 'bad_free' }, 400)
+  let playUrl: string
+  try { playUrl = httpsUrl(b.playUrl, 'playUrl') } catch { return c.json({ error: 'bad_url' }, 400) }
   const set = c.env.DB.prepare('INSERT INTO config (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value')
   await c.env.DB.batch([
     set.bind('trial_hours', String(trialHours)), set.bind('min_version', String(minVersion)), set.bind('support_email', supportEmail),
-    logEvent(c.env.DB, Date.now(), 'config', null, JSON.stringify({ trialHours, minVersion })),
+    set.bind('free_until', String(freeUntil)), set.bind('play_url', playUrl),
+    logEvent(c.env.DB, Date.now(), 'config', null, JSON.stringify({ trialHours, minVersion, freeUntil })),
   ])
+  return c.json({ ok: true })
+})
+
+// ---------- المحتوى ----------
+
+admin.get('/content', async (c) => {
+  const versions = await c.env.DB.prepare('SELECT id, at, note FROM content_versions ORDER BY id DESC').all()
+  return c.json({ ...(await readContent(c.env.DB)), versions: versions.results, options: { kinds: KINDS, ac: AC_PROTOCOLS, features: FEATURES }, site: siteTexts() })
+})
+
+const note = (v: unknown) => (typeof v === 'string' ? v.replace(/\p{C}/gu, ' ').trim().slice(0, 100) : '')
+
+admin.put('/content', async (c) => {
+  const b = await body(c)
+  try {
+    const content = checkContent(b.content)
+    if (typeof b.version !== 'number') return c.json({ error: 'bad_request' }, 400)
+    if (!(await publish(c.env.DB, b.version, content, note(b.note)))) return c.json({ error: 'conflict' }, 409)
+  } catch (e) {
+    if (e instanceof BadContent) return c.json({ error: 'bad_content', detail: e.message }, 400)
+    throw e
+  }
+  await logEvent(c.env.DB, Date.now(), 'content', null, note(b.note)).run()
+  return c.json({ ok: true, version: (await readContent(c.env.DB)).version })
+})
+
+admin.post('/content/restore', async (c) => {
+  const { id, version } = await body(c)
+  if (typeof id !== 'number' || typeof version !== 'number') return c.json({ error: 'bad_request' }, 400)
+  const old = await c.env.DB.prepare('SELECT body FROM content_versions WHERE id = ?').bind(id).first<{ body: string }>()
+  if (!old) return c.json({ error: 'not_found' }, 404)
+  const text = `رجوع للنسخة ${id}`
+  if (!(await publish(c.env.DB, version, { ...EMPTY, ...JSON.parse(old.body) }, text))) return c.json({ error: 'conflict' }, 409)
+  await logEvent(c.env.DB, Date.now(), 'content', null, text).run()
+  return c.json({ ok: true })
+})
+
+// ---------- مكتبة الريموتات ----------
+
+const MAX_REMOTES = 2_000
+/** ما يحمّله كل موبايل مرة مع كل تعديل في المكتبة. */
+const MAX_LIBRARY_CHARS = 3_000_000
+
+admin.get('/remotes', async (c) => {
+  const { results } = await c.env.DB.prepare('SELECT id, kind, brand, model, buttons, enabled, updated_at FROM remotes ORDER BY updated_at DESC, id DESC').all()
+  return c.json({ remotes: results })
+})
+
+admin.get('/remotes/:id', async (c) => {
+  const r = await c.env.DB.prepare('SELECT id, kind, brand, model, ir, enabled FROM remotes WHERE id = ?').bind(c.req.param('id')).first()
+  return r ? c.json({ remote: r }) : c.json({ error: 'not_found' }, 404)
+})
+
+/** يعرض ما سيفهمه التطبيق من الملف قبل النشر. */
+admin.post('/remotes/check', async (c) => {
+  const { text } = await body(c)
+  try {
+    const { buttons, skipped } = parseRemote(typeof text === 'string' ? text : '')
+    return c.json({ buttons, skipped })
+  } catch (e) {
+    if (e instanceof BadCodes) return c.json({ error: `codes_${e.message}` }, 400)
+    throw e
+  }
+})
+
+admin.post('/remotes', async (c) => {
+  const b = await body(c)
+  const name = (v: unknown, max: number) => (typeof v === 'string' && v.trim() && v.length <= max && !/\p{C}/u.test(v) ? v.trim() : null)
+  const brand = name(b.brand, 40)
+  const model = name(b.model, 60)
+  if (typeof b.kind !== 'string' || !KINDS.includes(b.kind) || !brand || !model) return c.json({ error: 'bad_remote' }, 400)
+  if (b.id !== null && !Number.isSafeInteger(b.id)) return c.json({ error: 'bad_request' }, 400)
+  let parsed
+  try {
+    parsed = parseRemote(typeof b.text === 'string' ? b.text : '')
+  } catch (e) {
+    if (e instanceof BadCodes) return c.json({ error: `codes_${e.message}` }, 400)
+    throw e
+  }
+  const db = c.env.DB
+  const id = b.id as number | null
+  const [same, size] = await db.batch([
+    db.prepare('SELECT id FROM remotes WHERE kind = ? AND brand = ? COLLATE NOCASE AND model = ? COLLATE NOCASE AND id IS NOT ?').bind(b.kind, brand, model, id),
+    db.prepare('SELECT COUNT(*) AS n, COALESCE(SUM(LENGTH(ir)), 0) AS chars FROM remotes WHERE id IS NOT ?').bind(id),
+  ])
+  if (same!.results.length) return c.json({ error: 'remote_exists' }, 409)
+  const { n, chars } = size!.results[0] as { n: number; chars: number }
+  if (n >= MAX_REMOTES || chars + parsed.ir.length > MAX_LIBRARY_CHARS) return c.json({ error: 'library_full' }, 400)
+  const now = Date.now()
+  const values = [b.kind, brand, model, parsed.ir, parsed.buttons.length, b.enabled === false ? 0 : 1, now]
+  const saved = id === null
+    ? await db.prepare('INSERT INTO remotes (kind, brand, model, ir, buttons, enabled, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)').bind(...values).run()
+    : await db.prepare('UPDATE remotes SET kind = ?, brand = ?, model = ?, ir = ?, buttons = ?, enabled = ?, updated_at = ? WHERE id = ?').bind(...values, id).run()
+  if (!saved.meta.changes) return c.json({ error: 'not_found' }, 404)
+  await db.batch([bumpLibrary(db), logEvent(db, now, 'remote', null, `${b.kind} ${brand} ${model}`)])
+  return c.json({ ok: true, buttons: parsed.buttons.length, skipped: parsed.skipped })
+})
+
+admin.delete('/remotes/:id', async (c) => {
+  const gone = await c.env.DB.prepare('DELETE FROM remotes WHERE id = ? RETURNING kind, brand, model').bind(c.req.param('id')).first<{ kind: string; brand: string; model: string }>()
+  if (!gone) return c.json({ error: 'not_found' }, 404)
+  await c.env.DB.batch([bumpLibrary(c.env.DB), logEvent(c.env.DB, Date.now(), 'remote_deleted', null, `${gone.kind} ${gone.brand} ${gone.model}`)])
   return c.json({ ok: true })
 })

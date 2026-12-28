@@ -3,6 +3,7 @@ import { createHash, createVerify, generateKeyPairSync } from 'node:crypto'
 import { readFileSync, readdirSync } from 'node:fs'
 import { after, before, beforeEach, test } from 'node:test'
 import { build } from 'esbuild'
+import { parseRemote } from '../src/codes.ts'
 import { convertV4MiniflareOptions, Miniflare, Response as MfResponse } from 'miniflare'
 
 const DAY = 86_400_000
@@ -64,7 +65,7 @@ before(async () => {
 })
 after(() => mf.dispose())
 beforeEach(async () => {
-  for (const t of ['purchase_devices', 'purchases', 'devices', 'events', 'daily', 'config', 'login_failures', 'results']) await db.prepare(`DELETE FROM ${t}`).run()
+  for (const t of ['purchase_devices', 'purchases', 'devices', 'events', 'daily', 'config', 'login_failures', 'results', 'remotes', 'content_versions']) await db.prepare(`DELETE FROM ${t}`).run()
   google.subs.clear(); google.acks = []; google.down = false; google.calls = 0
 })
 
@@ -271,13 +272,14 @@ test('dashboard: counts, search, grant, revoke, delete', async () => {
 
 test('config changes apply to new devices and pages', async () => {
   const c = await adminCookie()
-  const good = { trialHours: 48, minVersion: 5, supportEmail: 'help@example.com' }
-  for (const bad of [{ trialHours: -1 }, { trialHours: 1.5 }, { minVersion: 'x' }, { supportEmail: '"><script>@x.com' }]) assert.equal((await adminCall(c, 'PUT', 'config', { ...good, ...bad })).status, 400)
+  const good = { trialHours: 48, minVersion: 5, supportEmail: 'help@example.com', freeUntil: 0, playUrl: 'https://play.google.com/store/apps/details?id=x' }
+  for (const bad of [{ trialHours: -1 }, { trialHours: 1.5 }, { minVersion: 'x' }, { supportEmail: '"><script>@x.com' }, { freeUntil: -1 }, { freeUntil: Date.now() + 900 * DAY }, { playUrl: 'javascript:alert(1)' }]) assert.equal((await adminCall(c, 'PUT', 'config', { ...good, ...bad })).status, 400)
   assert.equal((await adminCall(c, 'PUT', 'config', good)).status, 200)
   const s = await session(1)
   near(s.accessUntil, Date.now() + 2 * DAY)
   assert.deepEqual([s.minVersion, s.supportEmail], [5, 'help@example.com'])
   assert.ok((await (await mf.dispatchFetch(`${ORIGIN}/privacy`)).text()).includes('mailto:help@example.com'))
+  assert.ok((await (await mf.dispatchFetch(`${ORIGIN}/ar/`)).text()).includes('details?id=x'))
 })
 
 test('site pages render in both languages with a strict policy', async () => {
@@ -290,4 +292,113 @@ test('site pages render in both languages with a strict policy', async () => {
   }
   assert.equal((await mf.dispatchFetch(`${ORIGIN}/ar`, { redirect: 'manual' })).status, 301)
   assert.equal((await mf.dispatchFetch(`${ORIGIN}/missing`)).status, 404)
+})
+
+test('an ended subscription with a future date is over now, not a trial', async () => {
+  google.subs.set('token-000001', sub('ACTIVE', Date.now() + 30 * DAY))
+  await buy(1, 'token-000001')
+  await db.prepare('UPDATE devices SET trial_ends_at = 1').run()
+  for (const state of ['ON_HOLD', 'PAUSED']) {
+    google.subs.set('token-000001', sub(state, Date.now() + 20 * DAY))
+    await rtdn({ subscriptionNotification: { purchaseToken: 'token-000001' } })
+    const s = await session(1)
+    assert.equal(s.status, 'expired', state)
+    assert.ok(s.accessUntil <= s.now, state)
+  }
+})
+
+test('a free period opens every phone, and ends with it', async () => {
+  await session(1)
+  await db.prepare('UPDATE devices SET trial_ends_at = 1').run()
+  const c = await adminCookie()
+  const cfg = { trialHours: 24, minVersion: 0, supportEmail: '', playUrl: '' }
+  const until = Date.now() + 3 * DAY
+  assert.equal((await adminCall(c, 'PUT', 'config', { ...cfg, freeUntil: until })).status, 200)
+  assert.deepEqual([(await session(1)).status, (await session(1)).accessUntil], ['granted', until])
+  google.subs.set('token-000001', sub('ACTIVE', Date.now() + 30 * DAY))
+  assert.equal((await buy(2, 'token-000001')).body.status, 'subscribed')
+  await adminCall(c, 'PUT', 'config', { ...cfg, freeUntil: 0 })
+  assert.equal((await session(1)).status, 'expired')
+})
+
+const EMPTY = { messages: [], faq: [], links: [], texts: {}, hidden: [], popular: {}, ac: [], hiddenKinds: [], off: [], site: {} }
+const T2 = (x: string) => ({ ar: `${x} ع`, en: x })
+const MESSAGE = { id: 'm1', title: T2('Hi'), body: T2('Body'), button: T2('Open'), url: 'https://example.com/a', audience: 'all', from: 0, until: 0, minVersion: 0, maxVersion: 0 }
+const get = async (path: string) => { const r = await mf.dispatchFetch(ORIGIN + path); return { status: r.status, body: r.status === 200 ? ((await r.json()) as any) : null } }
+
+test('content: publish, conflict, restore, and the phone downloads only what changed', async () => {
+  const c = await adminCookie()
+  assert.deepEqual((await get('/v1/content')).body, { version: 0, library: 0, content: (({ site: _, ...x }) => x)(EMPTY) })
+  assert.equal((await get('/v1/content?have=0.0')).status, 204)
+  // نفس الملف يقرؤه اختبار التطبيق (ContentTest)، فالشكلان لا يفترقان.
+  const forApp = JSON.parse(readFileSync(`${root}test/fixtures/content.json`, 'utf8'))
+  const full = { ...forApp, site: { 'en.home.h1': 'New <b>title</b>' } }
+  const first = await adminCall(c, 'PUT', 'content', { version: 0, content: full, note: 'أول نسخة' })
+  assert.equal(first.status, 200)
+  const live = (await get('/v1/content?have=0.0')).body
+  assert.equal(live.version, first.body.version)
+  assert.deepEqual(live.content, forApp)
+  assert.equal((await get(`/v1/content?have=${live.version}.0`)).status, 204)
+  const page = await (await mf.dispatchFetch(`${ORIGIN}/`)).text()
+  assert.ok(page.includes('New &lt;b&gt;title&lt;/b&gt;') && !page.includes('New <b>'))
+
+  assert.equal((await adminCall(c, 'PUT', 'content', { version: 0, content: EMPTY })).status, 409)
+  assert.equal((await adminCall(c, 'PUT', 'content', { version: live.version, content: EMPTY })).status, 200)
+  const now = (await adminCall(c, 'GET', 'content')).body
+  assert.deepEqual([now.versions.length, now.content.messages.length], [2, 0])
+  assert.ok(now.site['ar.home.h1'] && now.site['en.privacy.0.0'])
+  assert.equal((await adminCall(c, 'POST', 'content/restore', { id: live.version, version: now.version })).status, 200)
+  assert.deepEqual((await get('/v1/content')).body.content.messages, [MESSAGE])
+})
+
+test('content: anything malformed is refused with its place', async () => {
+  const c = await adminCookie()
+  const bad: [object, string][] = [
+    [{ messages: [{ ...MESSAGE, url: 'http://example.com' }] }, 'messages.1.url'], [{ messages: [{ ...MESSAGE, url: 'javascript:x' }] }, 'messages.1.url'],
+    [{ messages: [{ ...MESSAGE, title: { ar: 'x', en: '' } }] }, 'messages.1.title.en'], [{ messages: [MESSAGE, MESSAGE] }, 'messages'], [{ messages: [{ ...MESSAGE, from: 5, until: 4 }] }, 'messages.1.until'],
+    [{ links: [{ title: T2('x'), url: '' }] }, 'links.1.url'], [{ texts: { 'Bad-Key': T2('x') } }, 'texts'], [{ hidden: ['x'] }, 'hidden.1'], [{ popular: { CAR: [] } }, 'popular'],
+    [{ ac: [{ brand: 'X', protocols: ['NOPE'] }] }, 'ac.1.protocols.1'], [{ off: ['paywall'] }, 'off.1'], [{ hiddenKinds: 'TV' }, 'hiddenKinds'], [{ texts: { retry: T2('\u0000') } }, 'texts.retry.ar'],
+  ]
+  for (const [part, where] of bad) {
+    const r = await adminCall(c, 'PUT', 'content', { version: 0, content: { ...EMPTY, ...part } })
+    assert.deepEqual([r.status, r.body.detail], [400, where])
+  }
+  assert.equal((await adminCall(c, 'PUT', 'content', { version: 0 })).status, 400)
+  assert.equal((await adminCall('', 'PUT', 'content', { version: 0, content: EMPTY })).status, 401)
+  assert.equal((await adminCall('', 'GET', 'remotes')).status, 401)
+  assert.equal((await get('/v1/content')).body.version, 0)
+})
+
+test('remotes: add, edit, switch off, delete', async () => {
+  const c = await adminCookie()
+  const one = { id: null, kind: 'TV', brand: 'Hisense', model: 'EN2', enabled: true, text: 'POWER 0x00FF906F\nMUTE: 0x00FF9867\nBAD 0x00FF9866' }
+  assert.deepEqual((await adminCall(c, 'POST', 'remotes/check', { text: one.text })).body, { buttons: ['POWER', 'MUTE'], skipped: ['BAD'] })
+  assert.deepEqual((await adminCall(c, 'POST', 'remotes', one)).body, { ok: true, buttons: 2, skipped: ['BAD'] })
+  assert.equal((await adminCall(c, 'POST', 'remotes', { ...one, brand: 'hisense' })).status, 409)
+  for (const x of [{ kind: 'CAR' }, { brand: ' ' }, { model: '' }, { text: 'hello' }, { text: '' }]) assert.equal((await adminCall(c, 'POST', 'remotes', { ...one, model: 'other', ...x })).status, 400)
+  const rev = (await get('/v1/content')).body.library
+  const lib = (await get('/v1/library?have=0')).body
+  assert.deepEqual([lib.revision, lib.remotes.length, lib.remotes[0].brand], [rev, 1, 'Hisense'])
+  assert.ok(lib.remotes[0].ir.startsWith('Filetype: IR signals file') && !lib.remotes[0].ir.includes('BAD'))
+  assert.equal((await get(`/v1/library?have=${rev}`)).status, 204)
+  const { id } = (await adminCall(c, 'GET', 'remotes')).body.remotes[0]
+  const saved = (await adminCall(c, 'GET', `remotes/${id}`)).body.remote
+  assert.equal((await adminCall(c, 'POST', 'remotes', { ...one, id, text: saved.ir, enabled: false })).status, 200)
+  assert.deepEqual([(await get('/v1/library')).body.remotes.length, (await get('/v1/content')).body.library], [0, rev + 1])
+  assert.equal((await adminCall(c, 'DELETE', `remotes/${id}`)).status, 200)
+  assert.equal((await adminCall(c, 'DELETE', `remotes/${id}`)).status, 404)
+  assert.equal((await adminCall(c, 'POST', 'remotes', { ...one, id, model: 'gone' })).status, 404)
+})
+
+/** profile.ir يقرؤه أيضًا اختبار التطبيق (ServerLibraryTest) ويقارنه بنفس الريموت. */
+test('a remote exported from the app becomes the same codes', () => {
+  const file = (n: string) => readFileSync(`${root}test/fixtures/${n}`, 'utf8')
+  const r = parseRemote(file('profile.json'))
+  assert.equal(r.ir, file('profile.ir'))
+  assert.deepEqual([r.buttons.length, r.skipped], [14, []])
+  assert.equal(parseRemote(r.ir).ir, r.ir)
+  const bundled = JSON.parse(readFileSync(`${root}../app/src/main/assets/device_library.json`, 'utf8')).remotes
+  for (const b of bundled) assert.ok(parseRemote(b.ir).buttons.length > 0, b.model)
+  assert.throws(() => parseRemote('{"a":1}'), /unknown_format/)
+  assert.deepEqual(parseRemote('Mute 0000 006D 0002 0000 0157 00AC 0015 0689').buttons, ['Mute'])
 })

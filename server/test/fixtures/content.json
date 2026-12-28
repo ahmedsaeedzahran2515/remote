@@ -1,0 +1,76 @@
+{
+ "messages": [
+  {
+   "id": "m1",
+   "title": {
+    "ar": "Hi ع",
+    "en": "Hi"
+   },
+   "body": {
+    "ar": "Body ع",
+    "en": "Body"
+   },
+   "button": {
+    "ar": "Open ع",
+    "en": "Open"
+   },
+   "url": "https://example.com/a",
+   "audience": "all",
+   "from": 0,
+   "until": 0,
+   "minVersion": 0,
+   "maxVersion": 0
+  }
+ ],
+ "faq": [
+  {
+   "q": {
+    "ar": "Range? ع",
+    "en": "Range?"
+   },
+   "a": {
+    "ar": "line\nline ع",
+    "en": "line\nline"
+   }
+  }
+ ],
+ "links": [
+  {
+   "title": {
+    "ar": "WhatsApp ع",
+    "en": "WhatsApp"
+   },
+   "url": "https://wa.me/1"
+  }
+ ],
+ "texts": {
+  "add_title": {
+   "ar": "Pick yours ع",
+   "en": "Pick yours"
+  }
+ },
+ "hidden": [
+  "lib_0123abcd"
+ ],
+ "popular": {
+  "TV": [
+   "Samsung",
+   "LG"
+  ]
+ },
+ "ac": [
+  {
+   "brand": "Fresh",
+   "protocols": [
+    "MIDEA",
+    "GREE"
+   ]
+  }
+ ],
+ "hiddenKinds": [
+  "OTHER"
+ ],
+ "off": [
+  "wifiTv"
+ ]
+}

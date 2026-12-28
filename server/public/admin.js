@@ -1,68 +1,7 @@
-// كل النصوص تدخل كـ text nodes، فلا يوجد مكان لحقن HTML.
+import { action, api, badge, day, DEVICE, h, KIND, ltr, moment, num, session, STATE, STATUS, table, toast } from './ui.js'
+import { content, library, publishBar, remote, texts } from './content.js'
+
 const root = document.getElementById('app')
-
-function h(tag, props = {}, ...children) {
-  const svg = ['svg', 'g', 'rect', 'line', 'text', 'path'].includes(tag)
-  const el = svg ? document.createElementNS('http://www.w3.org/2000/svg', tag) : document.createElement(tag)
-  for (const [k, v] of Object.entries(props)) {
-    if (k.startsWith('on')) el.addEventListener(k.slice(2), v)
-    else if (k in el && !svg && k !== 'list') el[k] = v
-    else if (v !== false && v != null) el.setAttribute(k, v === true ? '' : v)
-  }
-  el.append(...children.flat().filter((c) => c != null && c !== false))
-  return el
-}
-
-const ERRORS = {
-  wrong_password: 'كلمة السر غلط.', too_many: 'محاولات كتير. استنى ربع ساعة وجرّب تاني.',
-  not_configured: 'كلمة سر اللوحة مش مضبوطة على السيرفر، أو أقصر من 12 حرف (ADMIN_PASSWORD).',
-  bad_days: 'اكتب عدد أيام من 1 إلى 3650.', bad_email: 'الإيميل مش صحيح.', bad_trial: 'مدة التجربة من 0 إلى 720 ساعة.', bad_version: 'رقم الإصدار مش صحيح.',
-  google: 'Google Play مردّتش أو الإعداد ناقص. راجع حساب الخدمة.', not_found: 'الجهاز ده مش موجود.', network: 'مفيش اتصال بالسيرفر.',
-}
-class ApiError extends Error {}
-
-async function api(path, method = 'GET', body) {
-  let r
-  try {
-    r = await fetch(`/admin/api/${path}`, { method, headers: body ? { 'content-type': 'application/json' } : {}, body: body && JSON.stringify(body) })
-  } catch {
-    throw new ApiError(ERRORS.network)
-  }
-  const data = await r.json().catch(() => ({}))
-  if (r.status === 401 && path !== 'login') { login(); throw new ApiError('انتهت الجلسة. سجّل دخول تاني.') }
-  if (!r.ok) throw new ApiError(ERRORS[data.error] ?? `حصل خطأ في السيرفر (${r.status}).`)
-  return data
-}
-
-const num = new Intl.NumberFormat('en')
-const day = (ms) => new Date(ms).toLocaleDateString('ar-EG-u-nu-latn', { day: 'numeric', month: 'short' })
-const moment = (ms) => new Date(ms).toLocaleString('ar-EG-u-nu-latn', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })
-const STATUS = { subscribed: 'مشترك', granted: 'مجاني منك', trial: 'في التجربة', expired: 'منتهي' }
-const STATE = {
-  ACTIVE: 'ساري', CANCELED: 'ملغي وشغال لآخر المدة', IN_GRACE_PERIOD: 'مهلة دفع', ON_HOLD: 'الدفع فشل', PAUSED: 'متوقف مؤقتًا', EXPIRED: 'منتهي',
-  PENDING: 'في انتظار الدفع', REPLACED: 'اتبدل بخطة تانية', INVALID: 'مش موجود عند Google',
-}
-const KIND = {
-  trial_started: 'تجربة جديدة', subscription: 'تحديث اشتراك', granted: 'وصول مجاني', revoked: 'إيقاف المجاني', deleted: 'حذف بيانات جهاز',
-  login: 'دخول اللوحة', login_failed: 'محاولة دخول فاشلة', config: 'تعديل الإعدادات', rtdn_test: 'إشعار تجريبي من Google',
-}
-const badge = (s) => h('span', { className: `badge ${s}` }, STATUS[s])
-const ltr = (s) => h('bdi', { dir: 'ltr' }, s)
-
-function toast(text, bad = false) {
-  document.querySelector('.toast')?.remove()
-  const t = h('div', { className: `toast${bad ? ' bad' : ''}`, role: 'status' }, text)
-  document.body.append(t)
-  setTimeout(() => t.remove(), 4000)
-}
-/** زر ينفذ عملية: يتعطل أثناءها، ويعرض الخطأ. */
-function action(label, run, className = '') {
-  const b = h('button', { type: 'button', className, onclick: async () => {
-    b.disabled = true
-    try { await run() } catch (e) { toast(e.message, true) } finally { b.disabled = false }
-  } }, label)
-  return b
-}
 
 // ---------- الدخول ----------
 
@@ -113,9 +52,6 @@ function columns(title, series, key) {
   return h('section', { className: 'card' }, h('h2', {}, title), plot, h('details', {}, h('summary', {}, 'اعرضها كجدول'),
     table(['اليوم', title], [...series].reverse().map((s) => [label(s.day), num.format(s[key])]))))
 }
-
-const table = (heads, rows) => h('div', { className: 'scroll' }, h('table', {}, h('thead', {}, h('tr', {}, heads.map((x) => h('th', { scope: 'col' }, x)))),
-  h('tbody', {}, rows.map((r) => (r instanceof Node ? r : h('tr', {}, r.map((x) => h('td', {}, x))))))))
 
 // ---------- الصفحات ----------
 
@@ -199,9 +135,6 @@ async function log() {
   return [h('section', { className: 'card' }, h('h2', {}, 'آخر 100 حدث'), events.length ? table(['الوقت', 'الحدث', 'الجهاز', 'تفاصيل'], eventRows(events, true)) : h('p', { className: 'soft' }, 'لسه مفيش أحداث.'))]
 }
 
-const DEVICE = {
-  RECEIVER: 'ريسيفر', TV: 'تلفزيون', AC: 'تكييف', PROJECTOR: 'بروجكتور', SOUND: 'صوتيات', FAN: 'مروحة', STREAMING: 'ميديا', LIGHT: 'إضاءة', OTHER: 'تاني',
-}
 async function results() {
   const { results: all } = await api('results')
   if (!all.length) return [h('section', { className: 'card' }, h('h2', {}, 'نتائج الريموتات'), h('p', { className: 'soft' }, 'لسه مفيش نتائج. بتيجي من الناس اللي وافقت تبعت نتيجة التجربة.'))]
@@ -230,9 +163,12 @@ async function settings() {
     const input = h('input', { id, ...props })
     return [input, h('div', { className: 'field' }, h('label', { htmlFor: id }, label), input, h('small', {}, hint))]
   }
-  const [trial, trialRow] = field('trial', 'مدة التجربة بالساعات', 'بتتطبق على الأجهزة الجديدة بس.', { type: 'number', min: 0, max: 720, value: c.trialHours, required: true })
+  const [trial, trialRow] = field('trial', 'مدة التجربة بالساعات', 'بتتطبق على الأجهزة الجديدة بس. لو غيّرتها، عدّل "يوم مجاني" في نصوص الموقع كمان.', { type: 'number', min: 0, max: 720, value: c.trialHours, required: true })
   const [version, versionRow] = field('version', 'أقل إصدار مسموح', 'رقم versionCode. الأقدم منه هيتطلب منه يحدّث. 0 يعني كله مسموح.', { type: 'number', min: 0, value: c.minVersion, required: true })
   const [email, emailRow] = field('email', 'إيميل الدعم', 'بيظهر في الموقع وفي التطبيق لكل الناس.', { type: 'email', value: c.supportEmail, dir: 'ltr' })
+  const iso = (ms) => new Date(ms - new Date(ms).getTimezoneOffset() * 60_000).toISOString().slice(0, 16)
+  const [free, freeRow] = field('free', 'التطبيق مجاني للكل لحد', 'لعرض أو مناسبة. سيبها فاضية لو مفيش. المشتركين مش بيتأثروا.', { type: 'datetime-local', value: c.freeUntil > Date.now() ? iso(c.freeUntil) : '' })
+  const [play, playRow] = field('play', 'رابط التطبيق في المتجر', 'بيظهر كزرار التحميل في الموقع. فاضي يعني "قريبًا".', { type: 'url', value: c.playUrl, dir: 'ltr', placeholder: 'https://play.google.com/store/apps/details?id=app.irremote.control' })
   const save = h('button', { className: 'main' }, 'احفظ')
   const check = (ok, text) => h('li', { className: ok ? 'ok' : 'no' }, h('b', {}, ok ? 'جاهز: ' : 'ناقص: '), text)
   return [
@@ -240,33 +176,35 @@ async function settings() {
       e.preventDefault()
       save.disabled = true
       try {
-        await api('config', 'PUT', { trialHours: Number(trial.value), minVersion: Number(version.value), supportEmail: email.value.trim() })
+        await api('config', 'PUT', { trialHours: Number(trial.value), minVersion: Number(version.value), supportEmail: email.value.trim(), playUrl: play.value.trim(), freeUntil: free.value ? new Date(free.value).getTime() : 0 })
         toast('اتحفظ.')
       } catch (x) { toast(x.message, true) } finally { save.disabled = false }
-    } }, h('h2', {}, 'إعدادات التطبيق'), trialRow, versionRow, emailRow, save),
+    } }, h('h2', {}, 'إعدادات التطبيق'), trialRow, freeRow, versionRow, emailRow, playRow, save),
     h('section', { className: 'card' }, h('h2', {}, 'ربط Google Play'), h('ul', { className: 'checks' },
       check(c.setup.google, 'حساب خدمة Google لفحص الاشتراكات (GOOGLE_SERVICE_ACCOUNT)'), check(c.setup.rtdn, 'مفتاح إشعارات الاشتراكات (RTDN_KEY)'),
-      check(c.setup.playUrl, 'رابط التطبيق في المتجر (PLAY_URL)'), check(!!c.supportEmail, 'إيميل الدعم'))),
+      check(c.setup.playUrl, 'رابط التطبيق في المتجر '), check(!!c.supportEmail, 'إيميل الدعم'))),
     action('خروج', async () => { await api('logout', 'POST', {}); login() }),
   ]
 }
 
-const TABS = [['overview', 'نظرة عامة', overview], ['devices', 'الأجهزة', devices], ['results', 'الريموتات', results], ['events', 'السجل', log], ['settings', 'الإعدادات', settings]]
+const TABS = [['overview', 'نظرة عامة', overview], ['devices', 'الأجهزة', devices], ['library', 'الريموتات', library], ['content', 'المحتوى', content], ['texts', 'النصوص', texts], ['results', 'النتايج', results], ['events', 'السجل', log], ['settings', 'الإعدادات', settings]]
 let current = 0
 async function show() {
   const [name, id] = location.hash.slice(1).split('/')
-  const tab = name === 'device' ? 'devices' : TABS.some((t) => t[0] === name) ? name : 'overview'
+  const tab = name === 'device' ? 'devices' : name === 'remote' ? 'library' : TABS.some((t) => t[0] === name) ? name : 'overview'
   const mine = ++current
-  let content
+  let page
   try {
-    content = await (name === 'device' && id ? device(id) : TABS.find((t) => t[0] === tab)[2]())
+    page = await (name === 'device' && id ? device(id) : name === 'remote' && id ? remote(id) : TABS.find((t) => t[0] === tab)[2]())
   } catch (e) {
     if (document.querySelector('.login')) return
-    content = [h('div', { className: 'card' }, h('p', { className: 'error' }, e.message), action('جرّب تاني', show))]
+    page = [h('div', { className: 'card' }, h('p', { className: 'error' }, e.message), action('جرّب تاني', show))]
   }
   if (mine !== current) return
-  root.replaceChildren(h('header', {}, h('div', { className: 'brand' }, h('img', { src: '/icon.svg', alt: '', width: 32, height: 32 }), ltr('Remote Control')),
-    h('nav', {}, TABS.map(([k, label]) => h('a', { href: `#${k}`, 'aria-current': k === tab ? 'page' : null }, label)))), h('main', {}, content))
+  root.replaceChildren(...[h('header', {}, h('div', { className: 'brand' }, h('img', { src: '/icon.svg', alt: '', width: 32, height: 32 }), ltr('Remote Control')),
+    h('nav', {}, TABS.map(([k, label]) => h('a', { href: `#${k}`, 'aria-current': k === tab ? 'page' : null }, label)))), h('main', {}, page), ['content', 'texts', 'library'].includes(name) && publishBar(show)].filter(Boolean))
+  document.querySelector('nav [aria-current]')?.scrollIntoView({ block: 'nearest', inline: 'center' })
 }
-addEventListener('hashchange', show)
+session.expired = login
+addEventListener('hashchange', () => { scrollTo(0, 0); show() })
 show()
