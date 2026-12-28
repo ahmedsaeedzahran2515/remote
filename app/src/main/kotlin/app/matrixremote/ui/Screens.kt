@@ -74,6 +74,8 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.matrixremote.BuildConfig
 import app.matrixremote.R
+import app.matrixremote.access.Access
+import app.matrixremote.access.AccessManager
 import app.matrixremote.data.AppViewModel
 import app.matrixremote.data.Language
 import app.matrixremote.data.ScanData
@@ -196,7 +198,7 @@ private fun SendLed(app: AppViewModel) {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun RemoteScreen(
-    app: AppViewModel, onBack: (() -> Unit)?, onProfiles: () -> Unit, onSettings: () -> Unit,
+    app: AppViewModel, access: AccessManager, onBack: (() -> Unit)?, onPaywall: () -> Unit, onProfiles: () -> Unit, onSettings: () -> Unit,
     onAdd: () -> Unit, onWizard: (String, Button) -> Unit,
 ) {
     val data by app.data.collectAsStateWithLifecycle()
@@ -273,6 +275,10 @@ fun RemoteScreen(
                 if (editing) Note(stringResource(R.string.extras_edit))
                 KeyGrid(profile.extras.map { labelText(it.name) }, haptics, "extra", onTap = press)
             }
+        }
+        val pass by access.state.collectAsStateWithLifecycle()
+        (pass as? Access.Trial)?.let {
+            TextButton(onPaywall, Modifier.align(Alignment.CenterHorizontally).testTag("trial_left")) { Text(accessText(it, data!!.settings.language)) }
         }
         editKey?.let { Button.fromKey(it) }?.let { b ->
             EditButtonDialog(app, profile, b, onSearch = { editKey = null; onWizard(profile.id, b) }) { editKey = null }
@@ -581,10 +587,17 @@ private fun ImportError.text(): Int = when (this) {
 // ---------- الإعدادات ----------
 
 @Composable
-fun SettingsScreen(app: AppViewModel, onBack: () -> Unit, onDiagnostics: () -> Unit, onHelp: () -> Unit, onWifi: () -> Unit, onLicenses: () -> Unit) {
+fun SettingsScreen(app: AppViewModel, access: AccessManager, onBack: () -> Unit, onPaywall: () -> Unit, onDiagnostics: () -> Unit, onHelp: () -> Unit, onWifi: () -> Unit, onLicenses: () -> Unit) {
     val data by app.data.collectAsStateWithLifecycle()
     val s = data?.settings ?: return
+    val pass by access.state.collectAsStateWithLifecycle()
+    val support by access.support.collectAsStateWithLifecycle()
+    val context = LocalContext.current
     Page(stringResource(R.string.settings), onBack) {
+        // نسخة بلا سيرفر: لا اشتراك. النسخة التجريبية تعرض شكل الشاشة فقط.
+        if (access.enforced || BuildConfig.TEST_SIGNED) pass?.let {
+            RowItem(stringResource(R.string.subscription), Modifier.testTag("open_paywall"), accessText(it, s.language), R.drawable.ic_check, active = it.canSend && access.enforced, onClick = onPaywall)
+        }
         Label(stringResource(R.string.settings_look))
         Block {
             Heading(stringResource(R.string.language))
@@ -611,6 +624,18 @@ fun SettingsScreen(app: AppViewModel, onBack: () -> Unit, onDiagnostics: () -> U
         RowItem(stringResource(R.string.diagnostics), Modifier.testTag("open_diagnostics"), stringResource(R.string.diagnostics_body), R.drawable.ic_bug, onClick = onDiagnostics)
         Label(stringResource(R.string.settings_about))
         RowItem(stringResource(R.string.licenses), Modifier.testTag("open_licenses"), icon = R.drawable.ic_info, onClick = onLicenses)
+        if (BuildConfig.API_BASE.isNotEmpty()) {
+            RowItem(stringResource(R.string.privacy), icon = R.drawable.ic_info) { openLink(context, sitePage("privacy", s.language)) }
+            RowItem(stringResource(R.string.terms), icon = R.drawable.ic_file) { openLink(context, sitePage("terms", s.language)) }
+        }
+        support?.let { r ->
+            SelectionContainer {
+                Column {
+                    Note(stringResource(R.string.support_code, r.supportCode))
+                    if (r.supportEmail.isNotEmpty()) Note(r.supportEmail)
+                }
+            }
+        }
         Note(
             stringResource(R.string.about, BuildConfig.VERSION_NAME) +
                 if (BuildConfig.TEST_SIGNED) "\n" + stringResource(R.string.test_build) else "",

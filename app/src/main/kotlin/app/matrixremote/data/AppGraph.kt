@@ -2,6 +2,13 @@ package app.matrixremote.data
 
 import android.content.Context
 import android.os.SystemClock
+import app.matrixremote.BuildConfig
+import app.matrixremote.access.AccessApi
+import app.matrixremote.access.AccessManager
+import app.matrixremote.access.HttpAccessApi
+import app.matrixremote.access.PlayStore
+import app.matrixremote.access.Store
+import app.matrixremote.access.deviceId
 import app.matrixremote.ir.CodeDatabase
 import app.matrixremote.ir.CodeEntry
 import app.matrixremote.ir.DeviceKind
@@ -33,9 +40,14 @@ import kotlinx.coroutines.withContext
 /** قاعدة أكواد وخطة بحث لنوع جهاز واحد. */
 class LoadedCodes(val kind: DeviceKind, val db: CodeDatabase, val plan: ScanPlan)
 
-class AppGraph(val context: Context, val transmitter: IrTransmitter, storeDir: String = "datastore") {
+class AppGraph(
+    val context: Context, val transmitter: IrTransmitter, storeDir: String = "datastore",
+    api: AccessApi? = BuildConfig.API_BASE.takeIf { it.isNotEmpty() }?.let(::HttpAccessApi),
+    store: Store = PlayStore(context), clock: () -> Long = System::currentTimeMillis,
+) {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val stores = Stores(context, scope, storeDir)
+    val access = AccessManager(stores.access, api, store, deviceId(context), BuildConfig.VERSION_CODE, transmitter.hasEmitter(), scope, clock)
 
     private val _log = MutableStateFlow<List<SentRecord>>(emptyList())
 

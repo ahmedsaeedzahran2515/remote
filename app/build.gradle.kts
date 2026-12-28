@@ -22,6 +22,10 @@ android {
         versionCode = System.getenv("VERSION_CODE")?.toIntOrNull() ?: 3
         versionName = System.getenv("VERSION_NAME")?.takeIf { it.isNotBlank() } ?: "1.0.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        // عنوان السيرفر. بدونه لا يوجد اشتراك ولا تجربة محدودة، ولا يتصل التطبيق بالإنترنت.
+        val api = System.getenv("API_BASE_URL").orEmpty().trim().trimEnd('/')
+        require(api.isEmpty() || Regex("https://[a-z0-9.-]+").matches(api)) { "API_BASE_URL must be https://host" }
+        buildConfigField("String", "API_BASE", "\"$api\"")
         buildConfigField("boolean", "TEST_SIGNED", (keystorePath == null).toString())
     }
 
@@ -93,6 +97,8 @@ dependencies {
     implementation(libs.datastore)
     implementation(libs.core.ktx)
     implementation(libs.coroutines.android)
+    implementation(libs.serialization.json)
+    implementation(libs.billing)
 
     testImplementation(testFixtures(project(":core-ir")))
     testImplementation(platform(libs.compose.bom))

@@ -5,7 +5,7 @@
     <uses-permission android:name="android.permission.TRANSMIT_IR" />
     <uses-permission android:name="android.permission.VIBRATE" />
 
-    <!-- للشبكة المحلية فقط، في وضع الواي فاي التجريبي. التطبيق لا يتصل بأي خادم على الإنترنت. -->
+    <!-- للشبكة المحلية فقط، في وضع الواي فاي التجريبي. وللتأكد من التجربة والاشتراك فقط في النسخة المربوطة بسيرفر. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
     <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />

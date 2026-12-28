@@ -15,6 +15,8 @@ import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import app.matrixremote.access.Access
+import app.matrixremote.access.AccessApi
 import app.matrixremote.data.AppGraph
 import app.matrixremote.ir.Button
 import app.matrixremote.ir.DeviceKind
@@ -53,10 +55,12 @@ class AppFlowTest {
 
     @Before fun setUp() = newGraph()
 
-    private fun newGraph() {
+    private val shop = FakeStore()
+
+    private fun newGraph(api: AccessApi? = null) {
         val app = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as MatrixApp
         storeDir = "test-" + UUID.randomUUID()
-        graph = AppGraph(app, tx, storeDir)
+        graph = AppGraph(app, tx, storeDir, api, shop)
         app.replaceGraph(graph)
     }
 
@@ -166,7 +170,7 @@ class AppFlowTest {
         scenario!!.close()
         val app = graph.context as MatrixApp
         runBlocking { graph.scope.coroutineContext.job.cancelAndJoin() }
-        graph = AppGraph(app, tx, storeDir)
+        graph = AppGraph(app, tx, storeDir, null, shop)
         app.replaceGraph(graph)
         launch()
     }
@@ -392,6 +396,35 @@ class AppFlowTest {
     }
 
     /** جهاز غير الريسيفر: نجرب ريموتات الماركة واحدًا واحدًا، ونحفظ اللي اشتغل. */
+    @Test fun expiredTrialStopsSendingKeepsRemotesAndSubscribingReopens() {
+        val api = FakeApi { System.currentTimeMillis() }
+        newGraph(api)
+        launch()
+        click("welcome_next")
+        click("kind_TV")
+        click("brand_Samsung")
+        click("try_works")
+        await("trial_left")
+
+        api.trialEnds = System.currentTimeMillis() - 1
+        runBlocking { graph.access.sync() }
+        await("buy")
+        assertTrue(!exists("btn_VOL_UP"))
+        // الريموت المحفوظ يبقى ظاهرًا في القائمة.
+        val id = runBlocking { graph.stores.app.data.first().profiles.single().id }
+        click("pay_devices")
+        await("device_$id")
+        scenario!!.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+
+        val before = tx.sent.size
+        click("plan_monthly")
+        click("buy")
+        until { graph.access.state.value is Access.Subscribed }
+        assertEquals(listOf("monthly"), shop.bought)
+        click("btn_VOL_UP")
+        until { tx.sent.size > before }
+    }
+
     @Test fun libraryRemoteIsTriedThenSaved() {
         launch()
         click("welcome_next")

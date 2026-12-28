@@ -16,6 +16,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import app.matrixremote.data.AppGraph
@@ -35,6 +37,7 @@ import app.matrixremote.ui.ImportReports
 import app.matrixremote.ui.ImportScreen
 import app.matrixremote.ui.LicensesScreen
 import app.matrixremote.ui.ModelScreen
+import app.matrixremote.ui.PaywallScreen
 import app.matrixremote.ui.ProfilesScreen
 import app.matrixremote.ui.RemoteScreen
 import app.matrixremote.ui.ScanScreen
@@ -70,6 +73,10 @@ private object Route {
     const val HELP = "help"
     const val WIFI = "wifi"
     const val WIZARD = "wizard"
+    const val PAYWALL = "paywall"
+
+    /** الشاشات التي ترسل أكوادًا. بعد انتهاء التجربة تظهر شاشة الاشتراك مكانها. */
+    val sending = setOf(HOME, SCAN, CHOOSE, TRY, WIZARD)
 }
 
 @Composable
@@ -78,6 +85,9 @@ private fun App(graph: AppGraph) {
     val scan: ScanViewModel = viewModel { ScanViewModel(graph) }
     val data by app.data.collectAsStateWithLifecycle()
     val d = data ?: return
+    val access by graph.access.state.collectAsStateWithLifecycle()
+    LifecycleEventEffect(Lifecycle.Event.ON_START) { graph.access.onOpen() }
+    val blocked = !(access ?: return).canSend
     var path by rememberSaveable { mutableStateOf(if (d.onboarded) Route.HOME else Route.WELCOME) }
     val stack = path.split('/')
 
@@ -97,7 +107,10 @@ private fun App(graph: AppGraph) {
             // route شكله "اسم|نوع الجهاز|قيمة". اسم الماركة مشفّر لأنه قد يحوي "/".
             val args = route.split('|')
             val kind = args.getOrNull(1)?.let { a -> DeviceKind.entries.firstOrNull { it.name == a } } ?: DeviceKind.RECEIVER
-            when (args[0]) {
+            when (if (blocked && args[0] in Route.sending) Route.PAYWALL else args[0]) {
+                Route.PAYWALL -> PaywallScreen(
+                    graph.access, d.settings.language, backOrNull, onDevices = { go(Route.PROFILES) }, onSettings = { go(Route.SETTINGS) },
+                )
                 Route.ADD -> AddDeviceScreen(app, ::back, onKind = { go("${Route.BRANDS}|$it") }, onImport = { go(Route.IMPORT) })
                 Route.BRANDS -> BrandScreen(
                     app, kind, ::back, onMatrix = { go(Route.MODEL) }, onBrand = { go("${Route.TRY}|$kind|${Uri.encode(it)}") }, onSearch = { search(kind) },
@@ -134,7 +147,7 @@ private fun App(graph: AppGraph) {
                     onWizard = { go("${Route.WIZARD}|$it|") },
                 )
                 Route.SETTINGS -> SettingsScreen(
-                    app, ::back, onDiagnostics = { go(Route.DIAGNOSTICS) }, onHelp = { go(Route.HELP) }, onWifi = { go(Route.WIFI) },
+                    app, graph.access, ::back, onPaywall = { go(Route.PAYWALL) }, onDiagnostics = { go(Route.DIAGNOSTICS) }, onHelp = { go(Route.HELP) }, onWifi = { go(Route.WIFI) },
                     onLicenses = { go(Route.LICENSES) },
                 )
                 Route.DIAGNOSTICS -> DiagnosticsScreen(app, ::back)
@@ -149,7 +162,7 @@ private fun App(graph: AppGraph) {
                     WizardScreen(vm, app, target.ifEmpty { null }, ::back)
                 }
                 else -> RemoteScreen(
-                    app, backOrNull,
+                    app, graph.access, backOrNull, onPaywall = { go(Route.PAYWALL) },
                     onProfiles = { go(Route.PROFILES) }, onSettings = { go(Route.SETTINGS) },
                     onAdd = { go(Route.ADD) },
                     onWizard = { id, b -> go("${Route.WIZARD}|$id|${b.key}") },

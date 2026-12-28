@@ -6,6 +6,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.core.DataStoreFactory
 import androidx.datastore.core.Serializer
 import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
+import app.matrixremote.access.AccessData
 import app.matrixremote.ir.DeviceKind
 import app.matrixremote.ir.Profile
 import app.matrixremote.ir.RemoteSet
@@ -66,7 +67,7 @@ data class ScanData(
     fun with(kind: DeviceKind, s: ScanState): ScanData = if (kind == DeviceKind.RECEIVER) copy(state = s) else copy(others = others + (kind to s))
 }
 
-private class JsonSerializer<T>(private val serializer: KSerializer<T>, override val defaultValue: T) : Serializer<T> {
+internal class JsonSerializer<T>(private val serializer: KSerializer<T>, override val defaultValue: T) : Serializer<T> {
     private val json = Json { ignoreUnknownKeys = true }
 
     override suspend fun readFrom(input: InputStream): T = try {
@@ -79,7 +80,7 @@ private class JsonSerializer<T>(private val serializer: KSerializer<T>, override
         output.write(json.encodeToString(serializer, t).encodeToByteArray())
 }
 
-/** ثلاث ملفات منفصلة حتى لا تعيد كل دفعة بحث كتابة البروفايلات والأكواد المستوردة. */
+/** ملفات منفصلة حتى لا تعيد كل دفعة بحث كتابة البروفايلات والأكواد المستوردة. */
 class Stores(context: Context, scope: CoroutineScope, dirName: String) {
     private val dir = File(context.filesDir, dirName)
 
@@ -93,5 +94,6 @@ class Stores(context: Context, scope: CoroutineScope, dirName: String) {
 
     val app = store(scope, "app", AppData.serializer(), AppData())
     val scan = store(scope, "scan", ScanData.serializer(), ScanData())
+    val access = store(scope, "access", AccessData.serializer(), AccessData())
     val imports = store(scope, "imports", kotlinx.serialization.builtins.ListSerializer(RemoteSet.serializer()), emptyList())
 }

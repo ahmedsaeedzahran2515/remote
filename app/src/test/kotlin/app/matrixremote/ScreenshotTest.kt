@@ -34,9 +34,9 @@ import kotlin.test.assertTrue
 class ScreenshotTest {
     @get:Rule val rule = createEmptyComposeRule()
 
-    private fun shoot(name: String, settings: Settings, ready: Boolean = false, steps: () -> Unit = {}) {
+    private fun shoot(name: String, settings: Settings, ready: Boolean = false, api: FakeApi? = null, steps: () -> Unit = {}) {
         val app = ApplicationProvider.getApplicationContext<MatrixApp>()
-        val graph = AppGraph(app, FakeIrTransmitter(), "shot-" + UUID.randomUUID())
+        val graph = AppGraph(app, FakeIrTransmitter(), "shot-" + UUID.randomUUID(), api, FakeStore())
         runBlocking {
             val set = graph.codes.filterNotNull().first().db.remotes.first()
             graph.stores.app.updateData {
@@ -46,7 +46,7 @@ class ScreenshotTest {
         }
         app.replaceGraph(graph)
         ActivityScenario.launch(MainActivity::class.java).use { s ->
-            rule.waitUntil(20_000) { rule.onAllNodes(hasTestTag("btn_OK")).fetchSemanticsNodes().isNotEmpty() }
+            wait(if (api?.trialEnds == 1L) "buy" else "btn_OK")
             steps()
             rule.waitForIdle()
             save(s, name)
@@ -124,10 +124,19 @@ class ScreenshotTest {
     @Test @Config(qualifiers = "w400dp-h1300dp-xhdpi")
     fun settings() = shoot("settings", light) { open("open_settings") }
 
+    @Test @Config(qualifiers = "w400dp-h1000dp-xhdpi")
+    fun paywallExpired() = shoot("paywall_expired", dark, api = FakeApi { System.currentTimeMillis() }.apply { trialEnds = 1 })
+
+    @Test @Config(qualifiers = "w400dp-h1000dp-xhdpi")
+    fun paywallEnglish() = shoot("paywall_en", Settings(Language.EN, theme = ThemeMode.LIGHT), api = FakeApi { System.currentTimeMillis() }) { open("trial_left"); wait("buy") }
+
+    @Test @Config(qualifiers = "w400dp-h1300dp-xhdpi")
+    fun settingsWithTrial() = shoot("settings_trial", light, api = FakeApi { System.currentTimeMillis() }) { open("open_settings") }
+
     @Test @Config(qualifiers = "w400dp-h860dp-xhdpi")
     fun welcome() {
         val app = ApplicationProvider.getApplicationContext<MatrixApp>()
-        val graph = AppGraph(app, FakeIrTransmitter(), "shot-" + UUID.randomUUID())
+        val graph = AppGraph(app, FakeIrTransmitter(), "shot-" + UUID.randomUUID(), null, FakeStore())
         runBlocking { graph.stores.app.updateData { AppData(dark) } }
         app.replaceGraph(graph)
         ActivityScenario.launch(MainActivity::class.java).use { s ->
