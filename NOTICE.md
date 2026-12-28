@@ -25,6 +25,12 @@
 
 > Contains/accesses irdb by Simon Peter and contributors, used under permission. For licensing details and for information on how to contribute to the database, see https://github.com/probonopd/irdb
 
+## ريموت التلفزيون على الواي فاي
+
+مكتوب من جديد في `app/src/main/kotlin/app/matrixremote/wifi/Tv.kt`، ومفيش كود منسوخ. وصف البروتوكولات اتعرف من مشاريع مفتوحة:
+[androidtvremote2](https://github.com/tronikos/androidtvremote2) وaiowebostv (Apache-2.0)، وsamsungtvws (LGPL، للمرجع فقط).
+الاتصال بمكتبة [OkHttp](https://github.com/square/okhttp) برخصة Apache 2.0.
+
 ## الخط والأيقونات
 
 - الخط مشتق من [IBM Plex Sans Arabic](https://github.com/IBM/plex) برخصة SIL OFL 1.1، واتغيّر اسمه الداخلي لـ "Remote Control Sans" لأن "Plex" اسم محجوز في الرخصة.

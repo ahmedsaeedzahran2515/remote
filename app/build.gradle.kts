@@ -19,8 +19,8 @@ android {
         applicationId = "app.irremote.control"
         minSdk = 24
         targetSdk = 37
-        versionCode = System.getenv("VERSION_CODE")?.toIntOrNull() ?: 3
-        versionName = System.getenv("VERSION_NAME")?.takeIf { it.isNotBlank() } ?: "1.0.0"
+        versionCode = System.getenv("VERSION_CODE")?.toIntOrNull() ?: 4
+        versionName = System.getenv("VERSION_NAME")?.takeIf { it.isNotBlank() } ?: "1.1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // عنوان السيرفر. بدونه لا يوجد اشتراك ولا تجربة محدودة، ولا يتصل التطبيق بالإنترنت.
         val api = System.getenv("API_BASE_URL").orEmpty().trim().trimEnd('/')

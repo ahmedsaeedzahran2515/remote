@@ -14,6 +14,9 @@ Copyright JetBrains s.r.o. and contributors. Apache License 2.0.
 AndroidX and Jetpack Compose
 Copyright The Android Open Source Project. Apache License 2.0.
 
+OkHttp and Okio
+Copyright Square, Inc. Apache License 2.0.
+
 Flipper-IRDB
 Infrared codes for the device library. Only files released under CC0 1.0 are included.
 https://github.com/Lucaslhm/Flipper-IRDB

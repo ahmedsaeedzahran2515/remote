@@ -113,7 +113,7 @@ class ScreenshotTest {
     fun tryRemote() = shoot("try_remote", dark) { open("open_profiles", "add_device", "kind_TV", "brand_Samsung"); wait("try_works") }
 
     @Test @Config(qualifiers = "w400dp-h900dp-xhdpi")
-    fun tvRemote() = shoot("tv_remote", dark) { open("open_profiles", "add_device", "kind_TV", "brand_Samsung", "try_works") }
+    fun tvRemote() = shoot("tv_remote", dark) { open("open_profiles", "add_device", "kind_TV", "brand_Samsung", "try_works"); wait("btn_SOURCE") }
 
     @Test @Config(qualifiers = "w400dp-h900dp-xhdpi")
     fun acRemote() = shoot("ac_remote", light) { open("open_profiles", "add_device", "kind_AC", "brand_Toshiba", "ac_try_0", "try_works"); wait("ac_power") }
@@ -174,13 +174,13 @@ class ScreenshotTest {
         val id = lang.name.lowercase()
         val night = Settings(lang, ThemeMode.DARK)
         val day = Settings(lang, ThemeMode.LIGHT)
-        shoot("store_${id}_1_remote", night) { open("open_profiles", "add_device", "kind_TV", "brand_Samsung", "try_works"); wait("btn_VOL_UP") }
+        shoot("store_${id}_1_remote", night) { open("open_profiles", "add_device", "kind_TV", "brand_Samsung", "try_works"); wait("btn_SOURCE") }
         shoot("store_${id}_2_add", day) { open("open_profiles", "add_device") }
         shoot("store_${id}_3_try", night) { open("open_profiles", "add_device", "kind_TV", "brand_Samsung"); wait("try_works") }
         shoot("store_${id}_4_devices", day) {
             for ((kind, brand) in listOf("TV" to "LG", "AC" to "Toshiba", "SOUND" to "Sony")) {
                 open("open_profiles", "add_device", "kind_$kind", "brand_$brand", "try_works")
-                wait("edit_start")
+                wait("open_settings")
             }
             open("open_profiles")
         }
