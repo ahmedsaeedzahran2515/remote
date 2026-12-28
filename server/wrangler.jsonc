@@ -1,0 +1,17 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "remote-control",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "assets": { "directory": "public", "binding": "ASSETS" },
+  // database_id يُكتب تلقائيًا في الـ deploy من GitHub Actions (شوف docs/SETUP.md).
+  "d1_databases": [{ "binding": "DB", "database_name": "remote-control", "database_id": "local", "migrations_dir": "migrations" }],
+  "ratelimits": [{ "name": "LIMIT", "namespace_id": "1001", "simple": { "limit": 60, "period": 60 } }],
+  "triggers": { "crons": ["17 3 * * *"] },
+  "vars": {
+    "PACKAGE_NAME": "app.irremote.control",
+    // رابط التطبيق في المتجر. فارغ حتى يُنشر، والموقع يقول "قريبًا".
+    "PLAY_URL": ""
+  },
+  "observability": { "enabled": true }
+}

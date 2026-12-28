@@ -135,4 +135,28 @@ class ScreenshotTest {
             save(s, "welcome")
         }
     }
+
+    /** صور المتجر والموقع، من التطبيق نفسه: 1079x2100. */
+    private fun store(lang: Language) {
+        val id = lang.name.lowercase()
+        val night = Settings(lang, ThemeMode.DARK)
+        val day = Settings(lang, ThemeMode.LIGHT)
+        shoot("store_${id}_1_remote", night) { open("open_profiles", "add_device", "kind_TV", "brand_Samsung", "try_works"); wait("btn_VOL_UP") }
+        shoot("store_${id}_2_add", day) { open("open_profiles", "add_device") }
+        shoot("store_${id}_3_try", night) { open("open_profiles", "add_device", "kind_TV", "brand_Samsung"); wait("try_works") }
+        shoot("store_${id}_4_devices", day) {
+            for ((kind, brand) in listOf("TV" to "LG", "AC" to "Toshiba", "SOUND" to "Sony")) {
+                open("open_profiles", "add_device", "kind_$kind", "brand_$brand", "try_works")
+                wait("edit_start")
+            }
+            open("open_profiles")
+        }
+        shoot("store_${id}_5_search", night) { open("open_profiles", "add_device", "kind_TV", "auto_search", "scan_start"); wait("responded") }
+    }
+
+    @Test @Config(qualifiers = "w411dp-h800dp-420dpi")
+    fun storeArabic() = store(Language.AR)
+
+    @Test @Config(qualifiers = "w411dp-h800dp-420dpi")
+    fun storeEnglish() = store(Language.EN)
 }

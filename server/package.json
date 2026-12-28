@@ -1,0 +1,22 @@
+{
+  "name": "remote-control-server",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "check": "tsc --noEmit",
+    "test": "node --test --test-timeout=60000 test/*.test.ts",
+    "deploy": "wrangler d1 migrations apply DB --remote && wrangler deploy"
+  },
+  "dependencies": {
+    "hono": "5.0.6"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "5.20261223.1",
+    "@types/node": "26.6.12",
+    "esbuild": "0.28.2",
+    "miniflare": "5.20261217.1",
+    "typescript": "7.1.2",
+    "wrangler": "4.177.0"
+  }
+}
