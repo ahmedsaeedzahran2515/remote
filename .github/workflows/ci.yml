@@ -15,7 +15,7 @@ concurrency:
 
 env:
   VERSION_CODE: ${{ github.run_number }}
-  VERSION_NAME: ${{ github.ref_type == 'tag' && github.ref_name || format('0.2.0-build{0}', github.run_number) }}
+  VERSION_NAME: ${{ github.ref_type == 'tag' && github.ref_name || format('1.0.0-build{0}', github.run_number) }}
 
 jobs:
   build:
@@ -55,17 +55,29 @@ jobs:
           SIGNING_STORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           SIGNING_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           SIGNING_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-        run: ./gradlew :app:assembleRelease :app:assembleDebug :app:assembleDebugAndroidTest
+          # النسخة التجريبية بلا سيرفر، فلا تقفل على من يجربها.
+          API_BASE_URL: ${{ steps.key.outputs.signed == 'true' && vars.API_BASE_URL || '' }}
+        run: |
+          if [ "${{ steps.key.outputs.signed }}" = "true" ] && [ -z "$API_BASE_URL" ]; then
+            echo "تنبيه: API_BASE_URL غير مضاف، فالنسخة دي مفتوحة بلا تجربة ولا اشتراك." >> "$GITHUB_STEP_SUMMARY"
+          fi
+          ./gradlew :app:assembleRelease :app:bundleRelease :app:assembleDebug :app:assembleDebugAndroidTest
       - name: تسمية الملفات
         run: |
           mkdir -p out
-          if [ "${{ steps.key.outputs.signed }}" = "true" ]; then name="matrix-remote-$VERSION_NAME"; else name="matrix-remote-$VERSION_NAME-TEST"; fi
+          if [ "${{ steps.key.outputs.signed }}" = "true" ]; then name="remote-control-$VERSION_NAME"; else name="remote-control-$VERSION_NAME-TEST"; fi
           cp app/build/outputs/apk/release/app-release.apk "out/$name.apk"
+          mkdir -p bundle && cp app/build/outputs/bundle/release/app-release.aab "bundle/$name.aab"
           "$ANDROID_HOME"/build-tools/*/apksigner verify --print-certs "out/$name.apk" | tee -a "$GITHUB_STEP_SUMMARY" || true
       - uses: actions/upload-artifact@v4
         with:
           name: apk
           path: out/*.apk
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: google-play-aab
+          path: bundle/*.aab
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
@@ -82,6 +94,25 @@ jobs:
             **/build/reports/tests/
             app/build/reports/lint-results-*.html
             app/build/screenshots/
+
+  server:
+    name: السيرفر والموقع
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: server
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+      - run: npm ci
+      - run: npx tsc --noEmit
+      - run: npm test
+      - run: npx wrangler deploy --dry-run
 
   emulator:
     name: emulator (API ${{ matrix.api }})
@@ -119,7 +150,7 @@ jobs:
 
   release:
     name: Release
-    needs: [build, emulator]
+    needs: [build, server, emulator]
     if: github.ref_type == 'tag'
     runs-on: ubuntu-latest
     permissions:

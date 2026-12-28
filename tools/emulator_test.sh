@@ -4,7 +4,7 @@ set -euo pipefail
 apks=$1
 out=emulator-out
 mkdir -p "$out"
-pkg=app.matrixremote
+pkg=app.irremote.control
 
 echo "== اختبارات الواجهة"
 adb install -r "$(find "$apks" -name app-debug.apk)"
@@ -16,7 +16,7 @@ echo "== نسخة release"
 adb uninstall "$pkg" >/dev/null 2>&1 || true
 adb install -r "$(find "$apks/apk" -name '*.apk')"
 adb logcat -c
-adb shell am start -W -n "$pkg/.MainActivity"
+adb shell am start -W -n "$pkg/app.matrixremote.MainActivity"
 
 # مقاس الشاشة الفعلي، حتى لا يخرج التمرير بره الشاشة الصغيرة.
 read -r width height < <(adb shell wm size | tail -1 | tr -d '\r' | sed -E 's/.*: ([0-9]+)x([0-9]+)/\1 \2/')
@@ -51,7 +51,10 @@ check() {
   find_tag no_ir &&           # الـ emulator بلا IR، فلازم تظهر الشاشة المخصصة
     find_tag skip tap &&
     find_tag home_scan tap &&
+    find_tag kind_RECEIVER tap &&
+    find_tag brand_Matrix tap &&
     find_tag model_unknown tap &&
+    find_tag scan_advanced tap &&
     find_tag level_6 &&       # يثبت أن ملفات JSON والخطة تعمل بعد R8
     adb exec-out screencap -p > "$out/release_scan.png"
 }
