@@ -113,7 +113,9 @@ private fun App(graph: AppGraph) {
                 )
                 Route.ADD -> AddDeviceScreen(app, ::back, onKind = { go("${Route.BRANDS}|$it") }, onImport = { go(Route.IMPORT) })
                 Route.BRANDS -> BrandScreen(
-                    app, kind, ::back, onMatrix = { go(Route.MODEL) }, onBrand = { go("${Route.TRY}|$kind|${Uri.encode(it)}") }, onSearch = { search(kind) },
+                    app, kind, ::back, onMatrix = { go(Route.MODEL) }, onBrand = { go("${Route.TRY}|$kind|${Uri.encode(it)}") },
+                    // التكييف له أنواع محدودة، وتجربتها كلها أسرع من البحث في الأكواد الخام.
+                    onSearch = { if (kind == DeviceKind.AC) go("${Route.TRY}|$kind|Other") else search(kind) },
                 )
                 Route.TRY -> TryScreen(
                     app, kind, Uri.decode(args[2]), ::back, onSaved = { home() }, onSearch = { search(kind) }, onImport = { go(Route.IMPORT) },

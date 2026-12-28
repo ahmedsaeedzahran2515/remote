@@ -116,7 +116,16 @@ class ScreenshotTest {
     fun tvRemote() = shoot("tv_remote", dark) { open("open_profiles", "add_device", "kind_TV", "brand_Samsung", "try_works") }
 
     @Test @Config(qualifiers = "w400dp-h900dp-xhdpi")
-    fun acRemote() = shoot("ac_remote", light) { open("open_profiles", "add_device", "kind_AC", "brand_Toshiba", "try_works") }
+    fun acRemote() = shoot("ac_remote", light) { open("open_profiles", "add_device", "kind_AC", "brand_Toshiba", "ac_try_0", "try_works"); wait("ac_power") }
+
+    @Test @Config(qualifiers = "w400dp-h900dp-xhdpi")
+    fun acTry() = shoot("ac_try", dark) { open("open_profiles", "add_device", "kind_AC", "brand_Sharp"); wait("ac_try_0") }
+
+    @Test @Config(qualifiers = "w320dp-h900dp-hdpi")
+    fun acSmallLargeFont() {
+        RuntimeEnvironment.setFontScale(1.6f)
+        shoot("ac_small", dark) { open("open_profiles", "add_device", "kind_AC", "brand_Gree", "try_works"); wait("ac_power") }
+    }
 
     @Test @Config(qualifiers = "w400dp-h860dp-xhdpi")
     fun devices() = shoot("devices", dark) { open("open_profiles", "add_device", "kind_AC", "brand_Toshiba", "try_works", "open_profiles") }

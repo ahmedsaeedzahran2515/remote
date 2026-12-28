@@ -367,4 +367,27 @@
         <item quantity="one">%1$s minute</item>
         <item quantity="other">%1$s minutes</item>
     </plurals>
+    <string name="ac_info">Air conditioner · %1$s</string>
+    <string name="ac_try_body">Point the phone at the AC, tap Turn on and wait two seconds. If it starts, try turning it off too.</string>
+    <string name="ac_on">Turn on</string>
+    <string name="ac_on_at">Turn on, cool %1$s</string>
+    <string name="ac_off">Turn off</string>
+    <string name="ac_state_off">Off</string>
+    <string name="ac_mode">Mode</string>
+    <string name="ac_mode_auto">Auto</string>
+    <string name="ac_mode_cool">Cool</string>
+    <string name="ac_mode_dry">Dry</string>
+    <string name="ac_mode_fan">Fan</string>
+    <string name="ac_mode_heat">Heat</string>
+    <string name="ac_fan">Fan speed</string>
+    <string name="ac_fan_low">Low</string>
+    <string name="ac_fan_med">Medium</string>
+    <string name="ac_fan_high">High</string>
+    <string name="ac_swing">Swing</string>
+    <string name="ac_warmer">Warmer</string>
+    <string name="ac_cooler">Cooler</string>
+    <string name="ac_temp">%1$s degrees</string>
+    <string name="ac_off_hint">Set what you want. Turning on sends all of it.</string>
+    <string name="ac_one_way">This shows the last thing sent from here. Changes made with the original remote do not appear.</string>
+    <string name="ac_power_toggles">This type has one key for on and off. If the screen is the opposite of the AC, press it once more.</string>
 </resources>

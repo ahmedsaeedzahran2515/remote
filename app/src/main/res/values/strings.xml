@@ -375,4 +375,27 @@
         <item quantity="many">%1$s دقيقة</item>
         <item quantity="other">%1$s دقيقة</item>
     </plurals>
+    <string name="ac_info">تكييف · %1$s</string>
+    <string name="ac_try_body">وجّه الموبايل للتكييف واضغط تشغيل، واستنى ثانيتين. لو اشتغل جرّب الإطفاء كمان.</string>
+    <string name="ac_on">تشغيل</string>
+    <string name="ac_on_at">تشغيل، تبريد %1$s</string>
+    <string name="ac_off">إطفاء</string>
+    <string name="ac_state_off">مطفي</string>
+    <string name="ac_mode">الوضع</string>
+    <string name="ac_mode_auto">تلقائي</string>
+    <string name="ac_mode_cool">تبريد</string>
+    <string name="ac_mode_dry">تجفيف</string>
+    <string name="ac_mode_fan">مروحة</string>
+    <string name="ac_mode_heat">تدفئة</string>
+    <string name="ac_fan">سرعة المروحة</string>
+    <string name="ac_fan_low">هادية</string>
+    <string name="ac_fan_med">وسط</string>
+    <string name="ac_fan_high">عالية</string>
+    <string name="ac_swing">حركة الريش</string>
+    <string name="ac_warmer">زوّد الحرارة</string>
+    <string name="ac_cooler">قلّل الحرارة</string>
+    <string name="ac_temp">%1$s درجة</string>
+    <string name="ac_off_hint">ظبّط اللي عايزه، ولما تضغط تشغيل هيتبعت كله.</string>
+    <string name="ac_one_way">الشاشة بتعرض آخر حاجة اتبعتت من هنا. لو حد غيّرها بالريموت الأصلي مش هتتغير هنا.</string>
+    <string name="ac_power_toggles">النوع ده فيه زر واحد للتشغيل والإطفاء. لو الشاشة عكس التكييف، اضغطه مرة كمان.</string>
 </resources>

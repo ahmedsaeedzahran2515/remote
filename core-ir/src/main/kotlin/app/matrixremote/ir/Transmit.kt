@@ -48,6 +48,9 @@ class IrSender(
     suspend fun send(code: IrCode, carrierOverride: Int? = null): Long =
         sendSignal(code.toSignal(carrierOverride, nextToggle()), code.describe())
 
+    /** إشارة جاهزة، مثل حالة التكييف. */
+    suspend fun send(signal: IrSignal, description: String): Long = sendSignal(signal, description)
+
     /**
      * ضغط مطوّل: إطار كامل ثم تكرار كل 108ms من بداية الإطار السابق حتى إلغاء الـ coroutine.
      * [fullFrames] يعيد الإطار كاملًا بدل كود التكرار القصير. الإشارات الخام تعاد كاملة دائمًا.

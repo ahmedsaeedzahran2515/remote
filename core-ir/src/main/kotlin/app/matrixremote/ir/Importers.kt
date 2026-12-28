@@ -75,7 +75,7 @@ object Importers {
         }
         val profile = parseProfileFile(text).profile
         val all = profile.buttons.values + profile.extras.map { it.code }
-        if (all.isEmpty()) throw ImportFailure(ImportError.NO_USABLE_CODES)
+        if (all.isEmpty() && profile.ac == null) throw ImportFailure(ImportError.NO_USABLE_CODES)
         if (all.size > MAX_CODES) throw ImportFailure(ImportError.TOO_LARGE)
         all.forEach {
             when (it) {
@@ -87,6 +87,7 @@ object Importers {
         return ImportResult.ProfileSuccess(
             profile.copy(
                 name = profile.name.take(60).ifBlank { "import" }, address = profile.address?.and(0xFFFF), wizard = null,
+                ac = profile.ac?.let { it.copy(state = it.protocol.clamp(it.state)) },
                 names = profile.names.mapValues { it.value.trim().take(Profile.MAX_NAME) }.filterValues { it.isNotEmpty() },
             ),
         )

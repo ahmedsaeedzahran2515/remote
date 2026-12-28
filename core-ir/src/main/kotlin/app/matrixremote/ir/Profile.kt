@@ -24,6 +24,8 @@ data class Profile(
     val names: Map<Button, String> = emptyMap(),
     /** البروفايلات الأقدم كلها ريسيفرات. */
     val kind: DeviceKind = DeviceKind.RECEIVER,
+    /** تحكم التكييف الكامل، بجانب أي أزرار. */
+    val ac: AcSetup? = null,
 ) {
     /** عنوان المعالج: المكتشف، أو عنوان أغلب الأزرار في بروفايل مستورد. */
     val wizardAddress: Int?

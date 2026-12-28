@@ -35,6 +35,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.matrixremote.R
 import app.matrixremote.data.AppViewModel
+import app.matrixremote.data.Candidate
 import app.matrixremote.ir.Button
 import app.matrixremote.ir.CodeEntry
 import app.matrixremote.ir.DeviceKind
@@ -108,7 +109,7 @@ private fun testKeys(set: RemoteSet): List<CodeEntry> {
 /** يعرض ريموتات الماركة واحدًا واحدًا: جرّب، وبعدها احفظ أو انتقل للي بعده. */
 @Composable
 fun TryScreen(app: AppViewModel, kind: DeviceKind, brand: String, onBack: () -> Unit, onSaved: () -> Unit, onSearch: () -> Unit, onImport: () -> Unit) {
-    val sets by produceState<List<RemoteSet>?>(null, kind, brand) { value = app.remotes(kind, brand) }
+    val sets by produceState<List<Candidate>?>(null, kind, brand) { value = app.candidates(kind, brand) }
     val data by app.data.collectAsStateWithLifecycle()
     val error by app.error.collectAsStateWithLifecycle()
     var index by rememberSaveable { mutableIntStateOf(0) }
@@ -127,18 +128,36 @@ fun TryScreen(app: AppViewModel, kind: DeviceKind, brand: String, onBack: () -> 
             Secondary(stringResource(R.string.import_title), onClick = onImport)
         } else {
             LinearProgressIndicator({ (index + 1f) / all.size }, Modifier.fillMaxWidth())
-            Hero(stringResource(R.string.try_progress, (index + 1).toString(), all.size.toString()), stringResource(R.string.try_body))
+            Hero(stringResource(R.string.try_progress, (index + 1).toString(), all.size.toString()), stringResource(if (set is Candidate.Ac) R.string.ac_try_body else R.string.try_body))
             error?.let { ErrorText(stringResource(it.text())) }
+            val haptics = data?.settings?.haptics != false
+            // آخر ضغطة تجربة للتكييف، فتبدأ شاشته بنفس الحالة.
+            var acOn by rememberSaveable(index) { mutableStateOf(false) }
             Block {
-                Note(set.name)
-                val keys = testKeys(set)
-                KeyGrid(keys.map { it.button?.title() ?: labelText(it.label!!) }, data?.settings?.haptics != false, "try", keys.map { it.button?.icon() }) {
-                    app.clearError()
-                    app.tap(keys[it].code)
+                when (set) {
+                    is Candidate.Remote -> {
+                        Note(set.set.name)
+                        val keys = testKeys(set.set)
+                        KeyGrid(keys.map { it.button?.title() ?: labelText(it.label!!) }, haptics, "try", keys.map { it.button?.icon() }) {
+                            app.clearError()
+                            app.tap(keys[it].code)
+                        }
+                    }
+                    is Candidate.Ac -> {
+                        Note(set.protocol.label)
+                        AcTry(haptics) { s ->
+                            app.clearError()
+                            acOn = s.on
+                            app.tryAc(set.protocol, s)
+                        }
+                    }
                 }
             }
             Primary(stringResource(R.string.try_works), Modifier.testTag("try_works")) {
-                app.saveSetAsProfile(set, name, kind)
+                when (set) {
+                    is Candidate.Remote -> app.saveSetAsProfile(set.set, name, kind)
+                    is Candidate.Ac -> app.saveAc(set.protocol, name, acOn)
+                }
                 onSaved()
             }
             Secondary(stringResource(R.string.try_next), Modifier.testTag("try_next")) { index++ }

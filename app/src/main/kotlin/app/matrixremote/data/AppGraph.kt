@@ -9,6 +9,7 @@ import app.matrixremote.access.HttpAccessApi
 import app.matrixremote.access.PlayStore
 import app.matrixremote.access.Store
 import app.matrixremote.access.deviceId
+import app.matrixremote.ir.AcBrands
 import app.matrixremote.ir.CodeDatabase
 import app.matrixremote.ir.CodeEntry
 import app.matrixremote.ir.DeviceKind
@@ -98,7 +99,11 @@ class AppGraph(
 
     /** ماركات نوع معين. الريسيفر يجمع المكتبة مع ملف ماتريكس. */
     fun brands(kind: DeviceKind): List<String> {
-        val own = if (kind == DeviceKind.RECEIVER) matrix.remotes.map { it.brand } else emptyList()
+        val own = when (kind) {
+            DeviceKind.RECEIVER -> matrix.remotes.map { it.brand }
+            DeviceKind.AC -> AcBrands.brands
+            else -> emptyList()
+        }
         return (own + library.brands(kind)).distinctBy { it.lowercase() }.sortedWith(compareBy({ it == "Other" }, { it.lowercase() }))
     }
 

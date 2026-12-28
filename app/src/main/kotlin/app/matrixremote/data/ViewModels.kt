@@ -5,6 +5,10 @@ import android.net.Uri
 import android.net.wifi.WifiManager
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import app.matrixremote.ir.AcBrands
+import app.matrixremote.ir.AcProtocol
+import app.matrixremote.ir.AcSetup
+import app.matrixremote.ir.AcState
 import app.matrixremote.ir.Button
 import app.matrixremote.ir.ButtonWizard
 import app.matrixremote.ir.DeviceKind
@@ -32,6 +36,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -50,6 +56,12 @@ import java.util.UUID
 
 /** نتيجة استيراد ملف واحد، تعرض للمستخدم كما هي. */
 data class ImportReport(val fileName: String, val result: ImportResult)
+
+/** ريموت معروض للتجربة قبل حفظه. */
+sealed interface Candidate {
+    data class Remote(val set: RemoteSet) : Candidate
+    data class Ac(val protocol: AcProtocol) : Candidate
+}
 
 /** البروفايلات والإعدادات والإرسال من شاشة الريموت. */
 class AppViewModel(private val graph: AppGraph) : ViewModel() {
@@ -123,7 +135,63 @@ class AppViewModel(private val graph: AppGraph) : ViewModel() {
         addProfile(Profile.from(set, newId(), name, null, null, k))
     }
 
+    // ---------- التكييف ----------
+
+    private var acPending: Job? = null
+
+    /** يغيّر حالة التكييف ويرسلها. الضغطات السريعة على الحرارة ترسل النتيجة الأخيرة فقط. */
+    fun setAc(id: String, change: (AcState) -> AcState) {
+        acPending?.cancel()
+        acPending = viewModelScope.launch {
+            val ac = updateAc(id, change) ?: return@launch
+            if (!ac.state.on) return@launch
+            delay(AC_SETTLE_MS)
+            sendAc(ac.protocol, ac.state, turning = false)
+        }
+    }
+
+    fun toggleAc(id: String) {
+        acPending?.cancel()
+        viewModelScope.launch { updateAc(id) { it.copy(on = !it.on) }?.let { sendAc(it.protocol, it.state, turning = true) } }
+    }
+
+    fun swingAc(id: String) {
+        viewModelScope.launch {
+            val ac = graph.stores.app.data.first().profiles.firstOrNull { it.id == id }?.ac ?: return@launch
+            ac.protocol.swingPress(ac.state)?.let { s -> guarded { graph.sender.send(s, "${ac.protocol} swing") } }
+        }
+    }
+
+    fun tryAc(protocol: AcProtocol, state: AcState) {
+        viewModelScope.launch { sendAc(protocol, state, turning = true) }
+    }
+
+    fun saveAc(protocol: AcProtocol, name: String, on: Boolean) =
+        addProfile(Profile(newId(), name, protocol.label, AC_SOURCE, "", kind = DeviceKind.AC, ac = AcSetup(protocol, AcState(on = on))))
+
+    /** الحفظ لا يُلغى مع إلغاء الإرسال، حتى لا تضيع ضغطة من ضغطتين متتاليتين. */
+    private suspend fun updateAc(id: String, change: (AcState) -> AcState): AcSetup? = withContext(NonCancellable) {
+        graph.stores.app.updateData { d ->
+            d.copy(profiles = d.profiles.map { p ->
+                val ac = p.ac
+                if (p.id != id || ac == null) p else p.copy(ac = ac.copy(state = ac.protocol.clamp(change(ac.state))))
+            })
+        }.profiles.firstOrNull { it.id == id }?.ac
+    }
+
+    private suspend fun sendAc(protocol: AcProtocol, state: AcState, turning: Boolean) =
+        guarded { graph.sender.send(protocol.encode(state, turning), "$protocol $state") }
+
     // ---------- المكتبة ----------
+
+    /** ما يُجرَّب لماركة: أنواع التكييف المعروفة لها، ثم ريموتات المكتبة، ثم باقي أنواع التكييف. */
+    suspend fun candidates(kind: DeviceKind, brand: String): List<Candidate> {
+        val sets = remotes(kind, brand).map(Candidate::Remote)
+        if (kind != DeviceKind.AC) return sets
+        val ac = AcBrands.protocols(brand).map(Candidate::Ac)
+        val known = AcBrands.knownCount(brand)
+        return ac.take(known) + sets + ac.drop(known)
+    }
 
     suspend fun brands(kind: DeviceKind): List<String> = withContext(Dispatchers.IO) { graph.brands(kind) }
     suspend fun remotes(kind: DeviceKind, brand: String): List<RemoteSet> = withContext(Dispatchers.IO) { graph.remotes(kind, brand) }
@@ -183,6 +251,8 @@ class AppViewModel(private val graph: AppGraph) : ViewModel() {
     }
 
     companion object {
+        private const val AC_SETTLE_MS = 350L
+        private const val AC_SOURCE = "ac"
         private const val MAX_FILES = 50
         private const val MAX_IMPORTED = 300
         fun newId(): String = UUID.randomUUID().toString()

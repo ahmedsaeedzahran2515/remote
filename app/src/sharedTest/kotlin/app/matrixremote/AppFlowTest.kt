@@ -18,6 +18,10 @@ import androidx.test.platform.app.InstrumentationRegistry
 import app.matrixremote.access.Access
 import app.matrixremote.access.AccessApi
 import app.matrixremote.data.AppGraph
+import app.matrixremote.ir.AcFan
+import app.matrixremote.ir.AcMode
+import app.matrixremote.ir.AcProtocol
+import app.matrixremote.ir.AcState
 import app.matrixremote.ir.Button
 import app.matrixremote.ir.DeviceKind
 import app.matrixremote.ir.FakeIrTransmitter
@@ -393,6 +397,41 @@ class AppFlowTest {
         until { rule.onAllNodes(hasText("Language")).fetchSemanticsNodes().isNotEmpty() }
         scenario!!.onActivity { it.onBackPressedDispatcher.onBackPressed() }
         check()
+    }
+
+    @Test fun airConditionerSendsItsWholeStateAndRemembersIt() {
+        launch()
+        click("welcome_next")
+        click("kind_AC")
+        click("brand_Gree")
+        fun sent(protocol: AcProtocol, state: AcState, turning: Boolean) =
+            assertEquals(protocol.encode(state, turning).pattern.toList(), tx.sent.last().pattern.toList())
+        click("ac_try_0")
+        until { tx.sent.size == 1 }
+        sent(AcProtocol.GREE, AcState(on = true), true)
+        click("try_works")
+        await("ac_power")
+        // ضغطتان سريعتان على الحرارة: ترسل النتيجة الأخيرة مرة واحدة.
+        click("ac_up")
+        click("ac_up")
+        until { tx.sent.size == 2 }
+        sent(AcProtocol.GREE, AcState(on = true, temp = 26), false)
+        click("ac_mode_DRY")
+        until { tx.sent.size == 3 }
+        sent(AcProtocol.GREE, AcState(true, AcMode.DRY, 26), false)
+        click("ac_power")
+        until { tx.sent.size == 4 }
+        sent(AcProtocol.GREE, AcState(false, AcMode.DRY, 26), true)
+        // وهو مطفي: التعديل يُحفظ ولا يرسل، ويخرج مع التشغيل.
+        click("ac_fan_HIGH")
+        click("ac_swing")
+        settle(600)
+        assertEquals(4, tx.sent.size)
+
+        killAndReopen()
+        click("ac_power")
+        until { tx.sent.size == 5 }
+        sent(AcProtocol.GREE, AcState(true, AcMode.DRY, 26, AcFan.HIGH, swing = true), true)
     }
 
     /** جهاز غير الريسيفر: نجرب ريموتات الماركة واحدًا واحدًا، ونحفظ اللي اشتغل. */

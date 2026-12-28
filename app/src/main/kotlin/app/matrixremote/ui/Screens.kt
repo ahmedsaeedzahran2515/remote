@@ -210,7 +210,7 @@ fun RemoteScreen(
         stringResource(R.string.app_name), onBack,
         titleContent = profile?.let { p -> { DeviceTitle(p, onProfiles) } },
         actions = {
-            if (profile != null) IconButton({ editing = !editing }, Modifier.testTag("edit_start")) {
+            if (profile != null && (profile.ac == null || profile.allButtons.isNotEmpty() || profile.extras.isNotEmpty())) IconButton({ editing = !editing }, Modifier.testTag("edit_start")) {
                 Icon(
                     painterResource(if (editing) R.drawable.ic_check else R.drawable.ic_edit), stringResource(if (editing) R.string.edit_done else R.string.edit_title),
                     tint = if (editing) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
@@ -249,6 +249,7 @@ fun RemoteScreen(
             Note(stringResource(R.string.edit_body))
             Primary(stringResource(R.string.edit_done), Modifier.testTag("edit_done")) { editing = false }
         } else SendLed(app)
+        if (!editing) profile.ac?.let { AcPanel(app, profile.id, it, haptics) }
         // خارج الريسيفر نعرض الأزرار الموجودة فقط، ففي وضع التعديل يظهر الباقي.
         val hideMissing = profile.kind != DeviceKind.RECEIVER && !editing
         if (buttons.isNotEmpty() || !hideMissing) RemotePad(
@@ -470,7 +471,9 @@ fun ProfilesScreen(app: AppViewModel, onBack: () -> Unit, onOpen: () -> Unit, on
         val profiles = data?.profiles.orEmpty()
         if (profiles.isEmpty()) Note(stringResource(R.string.devices_empty))
         for (p in profiles) RowItem(
-            p.name, Modifier.testTag("device_${p.id}"), stringResource(R.string.profile_info, p.kind.title(), p.allButtons.size.plus(p.extras.size).toString()),
+            p.name, Modifier.testTag("device_${p.id}"),
+            p.ac?.let { stringResource(R.string.ac_info, it.protocol.label) }
+                ?: stringResource(R.string.profile_info, p.kind.title(), p.allButtons.size.plus(p.extras.size).toString()),
             p.kind.icon(), active = p.id == data?.active?.id,
             trailing = {
                 Box {
