@@ -336,9 +336,11 @@ object AcBrands {
 
     val brands: List<String> get() = known.keys.toList()
 
-    fun protocols(brand: String?): List<AcProtocol> =
-        (known.entries.firstOrNull { it.key.equals(brand, true) }?.value.orEmpty() + popular).distinct()
+    /** [first] اختيارات السيرفر لهذه الماركة، تسبق المعروف هنا. */
+    fun protocols(brand: String?, first: List<AcProtocol> = emptyList()): List<AcProtocol> =
+        (first + known.entries.firstOrNull { it.key.equals(brand, true) }?.value.orEmpty() + popular).distinct()
 
     /** كم نوع من أول القائمة معروف لهذه الماركة. */
-    fun knownCount(brand: String): Int = known.entries.firstOrNull { it.key.equals(brand, true) }?.value?.size ?: 0
+    fun knownCount(brand: String, first: List<AcProtocol> = emptyList()): Int =
+        (first + known.entries.firstOrNull { it.key.equals(brand, true) }?.value.orEmpty()).distinct().size
 }

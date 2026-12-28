@@ -168,6 +168,9 @@ object Importers {
         return IrCode.Coded(protocol, number(a), number(c)).takeIf { it.isValid }
     }
 
+    /** هل في النص زر واحد على الأقل يمكن إرساله؟ */
+    fun canRead(text: String): Boolean = flipper(text).codes.isNotEmpty()
+
     /** ملف Flipper واحد من مكتبة التطبيق. */
     internal fun flipperCodes(text: String): List<Pair<String, IrCode>> = flipper(text).codes
 

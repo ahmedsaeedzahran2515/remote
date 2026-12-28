@@ -61,3 +61,21 @@ class FakeApi(val clock: () -> Long) : AccessApi {
         return ApiResult.Ok(reply())
     }
 }
+
+/** سيرفر محتوى بنفس قواعد السيرفر الحقيقي: 204 لو لا جديد. */
+class FakeContentApi(var content: String = "{}", var remotes: String = "[]") : app.matrixremote.data.ContentApi {
+    var version = 1
+    var revision = 1
+    var online = true
+    var libraryOnline = true
+    val calls = java.util.concurrent.CopyOnWriteArrayList<String>()
+    override suspend fun get(path: String, have: String): app.matrixremote.data.Fetched {
+        calls += "$path $have"
+        return when {
+            !online || path == "library" && !libraryOnline -> app.matrixremote.data.Fetched.Failed
+            path == "content" && have == "$version.$revision" || path == "library" && have == "$revision" -> app.matrixremote.data.Fetched.Same
+            path == "content" -> app.matrixremote.data.Fetched.New("""{"version":$version,"library":$revision,"content":$content}""")
+            else -> app.matrixremote.data.Fetched.New("""{"revision":$revision,"remotes":$remotes}""")
+        }
+    }
+}

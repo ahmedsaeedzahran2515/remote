@@ -47,7 +47,8 @@ fun AddDeviceScreen(app: AppViewModel, onBack: () -> Unit, onKind: (DeviceKind) 
     Page(stringResource(R.string.add_device), onBack) {
         Hero(stringResource(R.string.add_title))
         if (!app.hasEmitter) ErrorText(stringResource(R.string.err_no_emitter))
-        for (row in DeviceKind.entries.chunked(3)) Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp)) {
+        val content by app.content.collectAsStateWithLifecycle()
+        for (row in content.kinds.chunked(3)) Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp)) {
             for (k in row) Surface(
                 { onKind(k) }, Modifier.weight(1f).testTag("kind_$k"), shape = MaterialTheme.shapes.large,
                 color = MaterialTheme.colorScheme.surfaceContainer,
@@ -74,8 +75,9 @@ fun BrandScreen(
 ) {
     val brands by produceState<List<String>?>(null, kind) { value = app.brands(kind) }
     var query by rememberSaveable { mutableStateOf("") }
+    val content by app.content.collectAsStateWithLifecycle()
     Page(kind.title(), onBack) {
-        if (kind == DeviceKind.TV || kind == DeviceKind.STREAMING) RowItem(
+        if (content.wifiTv && (kind == DeviceKind.TV || kind == DeviceKind.STREAMING)) RowItem(
             stringResource(R.string.tv_wifi), Modifier.testTag("tv_wifi"), stringResource(R.string.tv_wifi_body), R.drawable.ic_wifi, onClick = onWifi,
         )
         RowItem(stringResource(R.string.auto_search), Modifier.testTag("auto_search"), stringResource(R.string.auto_search_body), R.drawable.ic_auto, onClick = onSearch)

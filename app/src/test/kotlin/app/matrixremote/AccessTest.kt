@@ -191,4 +191,21 @@ class AccessTest {
         }
         assertTrue(api.calls.isEmpty())
     }
+
+    /** اشتراك موقوف أو مسترد: السيرفر يقول منتهي وتاريخه لسه جاي. */
+    @Test fun expiredOnTheServerIsNeverATrial() = runBlocking {
+        val m = manager().started()
+        m.sync()
+        data.updateData { it.copy(server = it.server!!.copy(status = "expired", accessUntil = now + 20 * 24 * HOUR)) }
+        assertEquals(Access.Expired, current())
+    }
+
+    @Test fun aPurchaseThePlayListDoesNotShowYetStillOpens() = runBlocking {
+        api.trialEnds = now - 1
+        val m = manager().started()
+        store.has = emptyList()
+        m.sync(Owned("token", false))
+        assertIs<Access.Subscribed>(current())
+        Unit
+    }
 }

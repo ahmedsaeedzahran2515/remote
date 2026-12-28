@@ -92,7 +92,8 @@ private fun App(graph: AppGraph) {
     val data by app.data.collectAsStateWithLifecycle()
     val d = data ?: return
     val access by graph.access.state.collectAsStateWithLifecycle()
-    LifecycleEventEffect(Lifecycle.Event.ON_START) { graph.access.onOpen() }
+    LifecycleEventEffect(Lifecycle.Event.ON_START) { graph.access.onOpen(); graph.content.onOpen() }
+    val content by app.content.collectAsStateWithLifecycle()
     val blocked = !(access ?: return).canSend
     var path by rememberSaveable { mutableStateOf(if (d.onboarded) Route.HOME else Route.WELCOME) }
     val stack = path.split('/')
@@ -105,7 +106,7 @@ private fun App(graph: AppGraph) {
         go("${Route.SCAN}|$kind")
     }
 
-    AppTheme(d.settings.language, d.settings.theme) {
+    AppTheme(d.settings.language, d.settings.theme, content.texts) {
         Surface(Modifier.semantics { testTagsAsResourceId = true }) {
             BackHandler(stack.size > 1) { back() }
             val backOrNull: (() -> Unit)? = if (stack.size > 1) ::back else null
@@ -115,7 +116,7 @@ private fun App(graph: AppGraph) {
             val kind = args.getOrNull(1)?.let { a -> DeviceKind.entries.firstOrNull { it.name == a } } ?: DeviceKind.RECEIVER
             when (if (blocked && args[0] in Route.sending) Route.PAYWALL else args[0]) {
                 Route.PAYWALL -> PaywallScreen(
-                    graph.access, d.settings.language, backOrNull, onDevices = { go(Route.PROFILES) }, onSettings = { go(Route.SETTINGS) },
+                    graph.access, graph.content, d.settings.language, backOrNull, onDevices = { go(Route.PROFILES) }, onSettings = { go(Route.SETTINGS) },
                 )
                 Route.ADD -> AddDeviceScreen(app, ::back, onKind = { go("${Route.BRANDS}|$it") }, onImport = { go(Route.IMPORT) })
                 Route.BRANDS -> BrandScreen(
@@ -173,7 +174,7 @@ private fun App(graph: AppGraph) {
                     WizardScreen(vm, app, target.ifEmpty { null }, ::back)
                 }
                 else -> RemoteScreen(
-                    app, tv, graph.access, backOrNull, onPaywall = { go(Route.PAYWALL) },
+                    app, tv, graph.access, graph.content, backOrNull, onPaywall = { go(Route.PAYWALL) },
                     onProfiles = { go(Route.PROFILES) }, onSettings = { go(Route.SETTINGS) },
                     onAdd = { go(Route.ADD) },
                     onWizard = { id, b -> go("${Route.WIZARD}|$id|${b.key}") },

@@ -47,6 +47,7 @@ import app.matrixremote.access.AccessManager
 import app.matrixremote.access.BuyNotice
 import app.matrixremote.access.Offers
 import app.matrixremote.access.PlayStore
+import app.matrixremote.data.ContentManager
 import app.matrixremote.data.Language
 import kotlinx.coroutines.launch
 import java.text.DateFormat
@@ -109,7 +110,7 @@ fun openLink(context: Context, url: String) {
 fun sitePage(page: String, language: Language) = BuildConfig.API_BASE + (if (language == Language.AR) "/ar/" else "/") + page
 
 @Composable
-fun PaywallScreen(access: AccessManager, language: Language, onBack: (() -> Unit)?, onDevices: () -> Unit, onSettings: () -> Unit) {
+fun PaywallScreen(access: AccessManager, content: ContentManager, language: Language, onBack: (() -> Unit)?, onDevices: () -> Unit, onSettings: () -> Unit) {
     val state by access.state.collectAsStateWithLifecycle()
     val offers by access.store.offers.collectAsStateWithLifecycle()
     val notice by access.notice.collectAsStateWithLifecycle()
@@ -139,6 +140,7 @@ fun PaywallScreen(access: AccessManager, language: Language, onBack: (() -> Unit
             if (onBack == null) Secondary(stringResource(R.string.settings), onClick = onSettings)
             return@Page
         }
+        if (onBack == null) AnnouncementCard(content, access, language)
         IconTile(R.drawable.ic_remote, active = true, size = 64.dp)
         Hero(stringResource(if (a is Access.Subscribed) R.string.pay_thanks else R.string.pay_title), accessText(a, language))
         if (a is Access.Subscribed) {
@@ -205,6 +207,23 @@ fun PaywallScreen(access: AccessManager, language: Language, onBack: (() -> Unit
         Row {
             TextButton({ openLink(context, sitePage("terms", language)) }) { Text(stringResource(R.string.terms)) }
             TextButton({ openLink(context, sitePage("privacy", language)) }) { Text(stringResource(R.string.privacy)) }
+        }
+    }
+}
+
+/** رسالة من لوحة التحكم: عرض أو تنبيه. تختفي لما المستخدم يقفلها. */
+@Composable
+fun AnnouncementCard(content: ContentManager, access: AccessManager, language: Language) {
+    val cache by content.state.collectAsStateWithLifecycle()
+    val state by access.state.collectAsStateWithLifecycle()
+    val m = content.announcement(cache, state) ?: return
+    val context = LocalContext.current
+    Block(Modifier.testTag("announcement")) {
+        Heading(m.title.of(language))
+        if (m.body.of(language).isNotEmpty()) Note(m.body.of(language))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (m.url.startsWith("https://")) TextButton({ openLink(context, m.url) }, Modifier.testTag("announcement_open")) { Text(m.button.of(language)) }
+            TextButton({ content.dismiss(m.id) }, Modifier.testTag("announcement_close")) { Text(stringResource(R.string.dismiss)) }
         }
     }
 }

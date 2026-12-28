@@ -34,10 +34,11 @@ import kotlin.test.assertTrue
 class ScreenshotTest {
     @get:Rule val rule = createEmptyComposeRule()
 
-    private fun shoot(name: String, settings: Settings, ready: Boolean = false, api: FakeApi? = null, steps: () -> Unit = {}) {
+    private fun shoot(name: String, settings: Settings, ready: Boolean = false, api: FakeApi? = null, content: FakeContentApi? = null, steps: () -> Unit = {}) {
         val app = ApplicationProvider.getApplicationContext<MatrixApp>()
-        val graph = AppGraph(app, FakeIrTransmitter(), "shot-" + UUID.randomUUID(), api, FakeStore())
+        val graph = AppGraph(app, FakeIrTransmitter(), "shot-" + UUID.randomUUID(), api, FakeStore(), contentApi = content)
         runBlocking {
+            graph.content.sync()
             val set = graph.codes.filterNotNull().first().db.remotes.first()
             graph.stores.app.updateData {
                 if (ready) AppData(settings, listOf(graph.readyS4Plus()), null, true)
@@ -192,4 +193,12 @@ class ScreenshotTest {
 
     @Test @Config(qualifiers = "w411dp-h800dp-420dpi")
     fun storeEnglish() = store(Language.EN)
+
+    private val news = """{"messages":[{"id":"n","title":{"ar":"ريموتات جديدة وصلت","en":"New remotes"},"body":{"ar":"ضفنا تلفزيونات Hisense وTCL. افتح إضافة جهاز وجرّبها.","en":"We added Hisense and TCL TVs."},"button":{"ar":"اعرف أكتر","en":"Learn more"},"url":"https://example.com"}],"links":[{"title":{"ar":"واتساب الدعم","en":"WhatsApp"},"url":"https://wa.me/1"}],"faq":[{"q":{"ar":"بيشتغل من كام متر؟","en":"Range?"},"a":{"ar":"حوالي 5 متر، ومن غير حاجة في النص.","en":"5 m"}}]}"""
+
+    @Test @Config(qualifiers = "w400dp-h860dp-xhdpi")
+    fun announcement() = shoot("announcement", light, content = FakeContentApi(news))
+
+    @Test @Config(qualifiers = "w400dp-h1500dp-xhdpi")
+    fun serverLinks() = shoot("server_links", light, content = FakeContentApi(news)) { open("open_settings") }
 }

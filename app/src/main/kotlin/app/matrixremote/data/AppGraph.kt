@@ -68,10 +68,13 @@ class AppGraph(
     store: Store = PlayStore(context), clock: () -> Long = System::currentTimeMillis,
     val tvs: (Context) -> Flow<TvFound> = ::discoverTvs,
     private val tvFactory: (TvLink, TvIdentity) -> TvClient = TvClient::of,
+    contentApi: ContentApi? = BuildConfig.API_BASE.takeIf { it.isNotEmpty() }?.let(::HttpContentApi),
 ) {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val stores = Stores(context, scope, storeDir)
     val access = AccessManager(stores.access, api, store, deviceId(context), BuildConfig.VERSION_CODE, transmitter.hasEmitter(), scope, clock)
+
+    val content = ContentManager(stores.content, stores.library, contentApi, scope, BuildConfig.VERSION_CODE, clock)
 
     /** المفتاح يُنشأ عند أول تلفزيون أندرويد فقط، لأن إنشاءه بطيء. */
     suspend fun tvClient(link: TvLink): TvClient {
@@ -85,7 +88,7 @@ class AppGraph(
         scope.launch { stores.app.updateData { d -> d.copy(profiles = d.profiles.map { if (it.id == id && it.tv != null) it.copy(tv = link) else it }) } }
     }
 
-    val canShareResults = api != null
+    val canShareResults: Boolean get() = api != null && content.content.value.shareResults
 
     /** لا يرسل شيئًا إلا لو المستخدم وافق من الإعدادات أو شاشة التجربة. */
     fun shareResult(kind: DeviceKind, brand: String, remote: String, worked: Boolean) {
@@ -184,6 +187,19 @@ class AppGraph(
     /** تُقرأ عند أول استخدام، بعيدًا عن الـ main thread. */
     val library: DeviceLibrary by lazy { DeviceLibrary.parse(asset("device_library.json")) }
 
+    private var merged: Pair<List<Any>, DeviceLibrary>? = null
+
+    /** المكتبة المضمّنة ومعها ما أضافه السيرفر أو أخفاه. */
+    suspend fun devices(): DeviceLibrary {
+        val hidden = content.current().hidden
+        val server = content.remotes()
+        return synchronized(this) {
+            val key = listOf(hidden, server.revision)
+            merged?.takeIf { it.first == key }?.second
+                ?: library.with(server.remotes.mapNotNull { it.toLibrary() }, hidden).also { merged = key to it }
+        }
+    }
+
     private val s4Plus by lazy {
         val p = readyS4Plus()
         RemoteSet("s4plus", p.name, p.source, "", "", p.buttons.map { (b, c) -> CodeEntry(b.key, b, c) })
@@ -196,14 +212,16 @@ class AppGraph(
     val codes: StateFlow<LoadedCodes?> = combine(stores.imports.data, scanKind) { imported, kind -> load(kind, imported) }
         .stateIn(scope, SharingStarted.Eagerly, null)
 
-    private fun load(kind: DeviceKind, imported: List<RemoteSet>): LoadedCodes {
+    private suspend fun load(kind: DeviceKind, own: List<RemoteSet>): LoadedCodes {
+        val devices = devices()
         if (kind == DeviceKind.RECEIVER) {
+            val imported = own + content.remotes().remotes.mapNotNull { r -> r.toLibrary()?.takeIf { it.kind == kind } }.map(devices::setOf)
             val db = CodeDatabase(bundled.first, bundled.second, imported, verified = listOf(s4Plus))
             return LoadedCodes(kind, db, ScanPlan.build(db))
         }
-        val sets = library.sets(kind)
-        val db = CodeDatabase(bundled.first, bundled.second, imported, device = sets)
-        return LoadedCodes(kind, db, ScanPlan.buildFor(kind, db, sets, imported))
+        val sets = devices.sets(kind)
+        val db = CodeDatabase(bundled.first, bundled.second, own, device = sets)
+        return LoadedCodes(kind, db, ScanPlan.buildFor(kind, db, sets, own))
     }
 
     /** قاعدة نوع معين حتى لو البحث الحالي لنوع آخر. */
@@ -211,18 +229,20 @@ class AppGraph(
         codes.filterNotNull().first().takeIf { it.kind == kind } ?: withContext(Dispatchers.Default) { load(kind, stores.imports.data.first()) }
 
     /** ماركات نوع معين. الريسيفر يجمع المكتبة مع ملف ماتريكس. */
-    fun brands(kind: DeviceKind): List<String> {
+    suspend fun brands(kind: DeviceKind): List<String> {
+        val c = content.current()
         val own = when (kind) {
             DeviceKind.RECEIVER -> matrix.remotes.map { it.brand }
-            DeviceKind.AC -> AcBrands.brands
+            DeviceKind.AC -> AcBrands.brands + c.ac.map { it.brand }
             else -> emptyList()
         }
-        return (own + library.brands(kind)).distinctBy { it.lowercase() }.sortedWith(compareBy({ it == "Other" }, { it.lowercase() }))
+        return c.sorted(kind, (own + devices().brands(kind)).distinctBy { it.lowercase() }.sortedWith(compareBy({ it == "Other" }, { it.lowercase() })))
     }
 
-    fun remotes(kind: DeviceKind, brand: String): List<RemoteSet> {
+    suspend fun remotes(kind: DeviceKind, brand: String): List<RemoteSet> {
         val own = if (kind == DeviceKind.RECEIVER) matrix.remotes.filter { it.brand.equals(brand, true) }.map(CodeDatabase::toSet) else emptyList()
-        return own + library.brands(kind).filter { it.equals(brand, true) }.flatMap { library.sets(kind, it) }
+        val devices = devices()
+        return own + devices.brands(kind).filter { it.equals(brand, true) }.flatMap { devices.sets(kind, it) }
     }
 
     /** الريموت الجاهز لـ S4+. يُقرأ بنفس كود الاستيراد وفحوصاته. */

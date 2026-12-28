@@ -462,4 +462,5 @@
     <string name="quick_failed">الأمر متبعتش</string>
     <string name="temp_down">قلّل الحرارة</string>
     <string name="temp_up">زوّد الحرارة</string>
+    <string name="dismiss">إخفاء</string>
 </resources>

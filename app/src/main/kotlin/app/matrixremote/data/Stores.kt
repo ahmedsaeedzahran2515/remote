@@ -103,6 +103,9 @@ class Stores(context: Context, scope: CoroutineScope, dirName: String) {
     val app = store(scope, "app", AppData.serializer(), AppData())
     val scan = store(scope, "scan", ScanData.serializer(), ScanData())
     val tvIdentity = store(scope, "tv", TvIdentity.serializer(), TvIdentity(), private)
+    /** خارج النسخة الاحتياطية: يُنزَّل من جديد. */
+    val content = store(scope, "content", ContentCache.serializer(), ContentCache(), private)
+    val library = store(scope, "library", LibraryCache.serializer(), LibraryCache(), private)
     val access = store(scope, "access", AccessData.serializer(), AccessData())
     val imports = store(scope, "imports", kotlinx.serialization.builtins.ListSerializer(RemoteSet.serializer()), emptyList())
 }

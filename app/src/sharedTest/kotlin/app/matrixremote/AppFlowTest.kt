@@ -68,10 +68,10 @@ class AppFlowTest {
 
     private val shop = FakeStore()
 
-    private fun newGraph(api: AccessApi? = null) {
+    private fun newGraph(api: AccessApi? = null, content: FakeContentApi? = null) {
         val app = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as MatrixApp
         storeDir = "test-" + UUID.randomUUID()
-        graph = AppGraph(app, tx, storeDir, api, shop)
+        graph = AppGraph(app, tx, storeDir, api, shop, contentApi = content)
         app.replaceGraph(graph)
     }
 
@@ -713,5 +713,37 @@ class AppFlowTest {
         clickFixed("open_profiles")
         openMatrixModels("add_device")
         click("model_unknown")
+    }
+
+    /** كل ما ينشره صاحب التطبيق من اللوحة يظهر على الشاشة بلا تحديث للتطبيق. */
+    @Test fun dashboardContentReachesTheScreens() {
+        val hiddenBrand = graph.library.brands(DeviceKind.TV).first { graph.library.sets(DeviceKind.TV, it).size == 1 }
+        val hiddenRemote = graph.library.sets(DeviceKind.TV, hiddenBrand).single().id
+        val content = FakeContentApi(
+            """{"messages":[{"id":"n1","title":{"ar":"خبر","en":"News"},"body":{"ar":"نص","en":"Text"}}],"faq":[{"q":{"ar":"سؤال؟","en":"Question?"},"a":{"ar":"إجابة","en":"Answer"}}],
+            "texts":{"add_title":{"ar":"اختار جهازك دلوقتي","en":"Pick it now"}},"hidden":["$hiddenRemote"],"popular":{"TV":["Hisense"]},"ac":[{"brand":"Nileko","protocols":["GREE"]}],"hiddenKinds":["OTHER"],"off":["wifiTv"]}""",
+            """[{"kind":"TV","brand":"Hisense","model":"EN2","ir":"Filetype: IR signals file\nname: Mute\ntype: parsed\nprotocol: NEC\naddress: 04 00 00 00\ncommand: 08 00 00 00\n"}]""",
+        )
+        newGraph(content = content)
+        runBlocking { graph.content.sync() }
+        launch()
+        click("welcome_next")
+        await("kind_TV")
+        assertTrue(!exists("kind_OTHER"))
+        assertTrue(rule.onAllNodes(hasText("اختار جهازك دلوقتي")).fetchSemanticsNodes().size + rule.onAllNodes(hasText("Pick it now")).fetchSemanticsNodes().size == 1)
+        click("kind_TV")
+        await("brand_Hisense")
+        assertTrue(!exists("tv_wifi"))
+        assertEquals("Hisense", runBlocking { graph.brands(DeviceKind.TV) }.first())
+        assertTrue(hiddenBrand !in runBlocking { graph.brands(DeviceKind.TV) })
+        assertTrue("Nileko" in runBlocking { graph.brands(DeviceKind.AC) })
+        click("brand_Hisense")
+        click("try_0")
+        until { tx.sent.isNotEmpty() }
+        click("try_works")
+        await("announcement")
+        click("announcement_close")
+        until { !exists("announcement") }
+        assertTrue(runBlocking { graph.codesFor(DeviceKind.TV) }.db.remotes.any { "Hisense" in it.name })
     }
 }

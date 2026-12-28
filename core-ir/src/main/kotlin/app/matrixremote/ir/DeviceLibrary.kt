@@ -10,7 +10,10 @@ enum class DeviceKind { RECEIVER, TV, AC, PROJECTOR, SOUND, FAN, STREAMING, LIGH
 }
 
 @Serializable
-data class LibraryRemote(val kind: DeviceKind, val brand: String, val model: String, val source: String, val ir: String)
+data class LibraryRemote(val kind: DeviceKind, val brand: String, val model: String, val source: String = "", val ir: String) {
+    /** ثابت بين الموبايلات والسيرفر، فلا يتغير حسابه. */
+    val id: String get() = "lib_" + "%08x".format((kind.name + brand + model).hashCode())
+}
 
 @Serializable
 private data class LibraryFile(val version: Int, val license: String, val remotes: List<LibraryRemote>)
@@ -20,17 +23,23 @@ class DeviceLibrary(private val remotes: List<LibraryRemote>) {
     val size: Int get() = remotes.size
     private val cache = HashMap<LibraryRemote, RemoteSet>()
 
+    /** [added] من السيرفر: نفس النوع والماركة والموديل يحل محل الموجود. و[hidden] لا يظهر. */
+    fun with(added: List<LibraryRemote>, hidden: Set<String>): DeviceLibrary {
+        val ids = added.mapTo(HashSet()) { it.id }
+        return if (added.isEmpty() && hidden.isEmpty()) this else DeviceLibrary(remotes.filter { it.id !in ids && it.id !in hidden } + added)
+    }
+
     fun kinds(): Set<DeviceKind> = remotes.mapTo(sortedSetOf()) { it.kind }
     fun brands(kind: DeviceKind): List<String> = remotes.filter { it.kind == kind }.map { it.brand }.distinct().sortedBy { it.lowercase() }
     fun sets(kind: DeviceKind, brand: String? = null): List<RemoteSet> =
-        remotes.filter { it.kind == kind && (brand == null || it.brand == brand) }.map(::toSet)
+        remotes.filter { it.kind == kind && (brand == null || it.brand == brand) }.map(::setOf)
 
     @Synchronized
-    private fun toSet(r: LibraryRemote): RemoteSet = cache.getOrPut(r) {
+    fun setOf(r: LibraryRemote): RemoteSet = cache.getOrPut(r) {
         RemoteSet(
-            "lib_" + "%08x".format((r.kind.name + r.brand + r.model).hashCode()),
+            r.id,
             if (r.model.contains(r.brand, ignoreCase = true)) r.model else "${r.brand} ${r.model}",
-            r.source, LICENSE, "", CodeDatabase.entriesOf(Importers.flipperCodes(r.ir)),
+            r.source, if (r.source.isEmpty()) "" else LICENSE, "", CodeDatabase.entriesOf(Importers.flipperCodes(r.ir)),
         )
     }
 

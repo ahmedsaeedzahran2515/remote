@@ -1,5 +1,6 @@
 package app.matrixremote.ui
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.res.Configuration
@@ -28,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.matrixremote.R
 import app.matrixremote.data.Language
+import app.matrixremote.data.LocalText
 import app.matrixremote.data.ThemeMode
 import java.util.Locale
 
@@ -78,19 +80,45 @@ private val AppShapes = Shapes(
     large = RoundedCornerShape(24.dp), extraLarge = RoundedCornerShape(30.dp),
 )
 
+/** نصوص معدّلة من لوحة التحكم فوق نصوص التطبيق. */
+@Suppress("DEPRECATION")
+private class EditedResources(base: Resources, private val texts: Map<Int, String>) : Resources(base.assets, base.displayMetrics, base.configuration) {
+    override fun getText(id: Int): CharSequence = texts[id] ?: super.getText(id)
+    override fun getString(id: Int): String = texts[id] ?: super.getString(id)
+}
+
+private val PLACEHOLDER = Regex("%(?:[0-9]+[$])?[a-zA-Z%]")
+
+/** التعديل يُقبل فقط بنفس رموز الأصل (مثل %1$s)، وإلا توقف التطبيق عند عرضه. */
+private fun marks(s: String): List<String>? =
+    PLACEHOLDER.findAll(s).map { it.value }.sorted().toList().takeIf { m -> s.count { it == '%' } == m.sumOf { x -> x.count { it == '%' } } }
+
+@SuppressLint("DiscouragedApi")
+internal fun edited(base: Resources, texts: Map<String, LocalText>, language: Language): Resources {
+    val pkg = base.getResourcePackageName(R.string.app_name)
+    val byId = HashMap<Int, String>()
+    for ((key, value) in texts) {
+        val id = base.getIdentifier(key, "string", pkg)
+        val text = value.of(language)
+        val marks = marks(text)
+        if (id != 0 && text.isNotBlank() && marks != null && marks == marks(base.getString(id))) byId[id] = text
+    }
+    return if (byId.isEmpty()) base else EditedResources(base, byId)
+}
+
 /** يبقي الـ Activity في سلسلة الـ context ويغير الموارد فقط، فتعمل الـ launchers كالمعتاد. */
 private class LocalizedContext(base: Context, private val localized: Resources) : ContextWrapper(base) {
     override fun getResources(): Resources = localized
 }
 
 @Composable
-fun AppTheme(language: Language, theme: ThemeMode, content: @Composable () -> Unit) {
+fun AppTheme(language: Language, theme: ThemeMode, texts: Map<String, LocalText> = emptyMap(), content: @Composable () -> Unit) {
     val base = LocalContext.current
     val current = LocalConfiguration.current
-    val localized = remember(base, current, language) {
+    val localized = remember(base, current, language, texts) {
         val config = Configuration(current)
         config.setLocale(Locale.forLanguageTag(if (language == Language.AR) "ar" else "en"))
-        LocalizedContext(base, base.createConfigurationContext(config).resources)
+        LocalizedContext(base, edited(base.createConfigurationContext(config).resources, texts, language))
     }
     val dark = when (theme) {
         ThemeMode.SYSTEM -> isSystemInDarkTheme()

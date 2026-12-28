@@ -454,4 +454,5 @@
     <string name="quick_failed">The command was not sent</string>
     <string name="temp_down">Lower temperature</string>
     <string name="temp_up">Raise temperature</string>
+    <string name="dismiss">Dismiss</string>
 </resources>

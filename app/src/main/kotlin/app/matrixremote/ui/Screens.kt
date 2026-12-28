@@ -76,6 +76,7 @@ import app.matrixremote.BuildConfig
 import app.matrixremote.R
 import app.matrixremote.access.Access
 import app.matrixremote.access.AccessManager
+import app.matrixremote.data.ContentManager
 import app.matrixremote.data.AppViewModel
 import app.matrixremote.data.TvViewModel
 import app.matrixremote.data.Language
@@ -200,7 +201,7 @@ private fun SendLed(app: AppViewModel) {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun RemoteScreen(
-    app: AppViewModel, tv: TvViewModel, access: AccessManager, onBack: (() -> Unit)?, onPaywall: () -> Unit, onProfiles: () -> Unit, onSettings: () -> Unit,
+    app: AppViewModel, tv: TvViewModel, access: AccessManager, content: ContentManager, onBack: (() -> Unit)?, onPaywall: () -> Unit, onProfiles: () -> Unit, onSettings: () -> Unit,
     onAdd: () -> Unit, onWizard: (String, Button) -> Unit,
 ) {
     val data by app.data.collectAsStateWithLifecycle()
@@ -230,6 +231,7 @@ fun RemoteScreen(
             }
         },
     ) {
+        if (!editing) data?.let { AnnouncementCard(content, access, it.settings.language) }
         if (!app.hasEmitter && profile?.tv == null) ErrorText(stringResource(R.string.err_no_emitter))
         error?.let {
             ErrorText(stringResource(it.text()))
@@ -658,6 +660,8 @@ fun SettingsScreen(app: AppViewModel, access: AccessManager, onBack: () -> Unit,
         Label(stringResource(R.string.settings_support))
         RowItem(stringResource(R.string.help_row), body = stringResource(R.string.help_row_body), icon = R.drawable.ic_help, onClick = onHelp)
         RowItem(stringResource(R.string.diagnostics), Modifier.testTag("open_diagnostics"), stringResource(R.string.diagnostics_body), R.drawable.ic_bug, onClick = onDiagnostics)
+        val content by app.content.collectAsStateWithLifecycle()
+        for (l in content.links) if (l.url.startsWith("https://")) RowItem(l.title.of(s.language), icon = R.drawable.ic_help) { openLink(context, l.url) }
         Label(stringResource(R.string.settings_about))
         RowItem(stringResource(R.string.licenses), Modifier.testTag("open_licenses"), icon = R.drawable.ic_info, onClick = onLicenses)
         if (BuildConfig.API_BASE.isNotEmpty()) {
@@ -818,6 +822,13 @@ fun HelpScreen(app: AppViewModel, onBack: () -> Unit, onScan: () -> Unit, onDiag
         Block {
             Heading(stringResource(R.string.help_5_title))
             Note(stringResource(R.string.help_5_body))
+        }
+        val data by app.data.collectAsStateWithLifecycle()
+        val content by app.content.collectAsStateWithLifecycle()
+        val language = data?.settings?.language ?: return@Page
+        for (f in content.faq) Block {
+            Heading(f.q.of(language))
+            Note(f.a.of(language))
         }
     }
 }

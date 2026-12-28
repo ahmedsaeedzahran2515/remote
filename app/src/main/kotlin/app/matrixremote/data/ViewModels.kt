@@ -77,6 +77,7 @@ class AppViewModel(private val graph: AppGraph) : ViewModel() {
     /** null حتى تُقرأ البيانات من القرص. */
     val data: StateFlow<AppData?> = graph.stores.app.data.stateIn(viewModelScope, SharingStarted.Eagerly, null)
     val codes: StateFlow<LoadedCodes?> get() = graph.codes
+    val content: StateFlow<AppContent> get() = graph.content.content
     val scan: StateFlow<ScanData?> = graph.stores.scan.data.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     private val _error = MutableStateFlow<IrErrorKind?>(null)
@@ -237,8 +238,9 @@ class AppViewModel(private val graph: AppGraph) : ViewModel() {
     suspend fun candidates(kind: DeviceKind, brand: String): List<Candidate> {
         val sets = remotes(kind, brand).map(Candidate::Remote)
         if (kind != DeviceKind.AC) return sets
-        val ac = AcBrands.protocols(brand).map(Candidate::Ac)
-        val known = AcBrands.knownCount(brand)
+        val first = graph.content.current().acProtocols(brand)
+        val ac = AcBrands.protocols(brand, first).map(Candidate::Ac)
+        val known = AcBrands.knownCount(brand, first)
         return ac.take(known) + sets + ac.drop(known)
     }
 

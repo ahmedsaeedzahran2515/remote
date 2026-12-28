@@ -79,7 +79,8 @@ sealed interface Access {
             if (s == null) return NeedsInternet
             val until = s.accessUntil
             return when {
-                t >= until -> Expired
+                // المنتهي على السيرفر منتهي، حتى لو تاريخ اشتراك موقوف أو مسترد لسه جاي.
+                s.status == "expired" || t >= until -> Expired
                 s.status == "granted" -> Granted(until)
                 else -> Trial(until - t)
             }
@@ -181,7 +182,7 @@ class AccessManager(
             scope.launch {
                 store.events.collect { e ->
                     when (e) {
-                        is BuyEvent.Bought -> { _notice.value = null; sync() }
+                        is BuyEvent.Bought -> { _notice.value = null; sync(e.purchase) }
                         BuyEvent.AlreadyOwned -> restore()
                         BuyEvent.Pending -> _notice.value = BuyNotice.PENDING
                         BuyEvent.Failed -> _notice.value = BuyNotice.FAILED
@@ -225,12 +226,13 @@ class AccessManager(
     }
 
     /** يسأل Google Play على الموبايل ثم السيرفر. فشل أي منهما لا يمسح ما نعرفه. */
-    suspend fun sync() = lock.withLock {
+    suspend fun sync(bought: Owned? = null) = lock.withLock {
         val server = api ?: return@withLock
         _busy.value = true
         try {
             begin()
-            val owned = store.owned()
+            // شراء تم دلوقتي ولسه مظهرش في رد المتجر لا يضيع.
+            val owned = store.owned().let { all -> if (all.isNullOrEmpty() && bought != null) listOf(bought) else all }
             if (owned != null) data.updateData { it.copy(ownedInPlay = owned.isNotEmpty()) }
             var result = if (owned.isNullOrEmpty()) null else server.purchase(device, version, owned.first().token)
             if (result == ApiResult.InvalidPurchase) data.updateData { it.copy(ownedInPlay = false) }
