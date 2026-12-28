@@ -46,6 +46,7 @@ class PlayStore(context: Context) : Store {
             when {
                 bought != null -> BuyEvent.Bought(bought.toOwned())
                 purchases.any { it.purchaseState == Purchase.PurchaseState.PENDING } -> BuyEvent.Pending
+                result.responseCode == BillingResponseCode.ITEM_ALREADY_OWNED -> BuyEvent.AlreadyOwned
                 result.responseCode == BillingResponseCode.USER_CANCELED -> BuyEvent.Cancelled
                 else -> BuyEvent.Failed
             },

@@ -5,6 +5,7 @@ import app.matrixremote.access.Access
 import app.matrixremote.access.AccessApi
 import app.matrixremote.access.AccessData
 import app.matrixremote.access.AccessManager
+import app.matrixremote.access.BuyEvent
 import app.matrixremote.access.BuyNotice
 import app.matrixremote.access.Owned
 import app.matrixremote.data.JsonSerializer
@@ -141,6 +142,17 @@ class AccessTest {
         m.restore()
         withTimeout(5_000) { m.notice.first { it == BuyNotice.OFFLINE } }
         Unit
+    }
+
+    @Test fun alreadyOwnedOpensAccessInsteadOfFailing() = runBlocking {
+        api.trialEnds = now - HOUR
+        val m = manager().started()
+        m.sync()
+        store.has = listOf(Owned("token", true))
+        withTimeout(5_000) { store.events.subscriptionCount.first { it > 0 } }
+        store.events.emit(BuyEvent.AlreadyOwned)
+        withTimeout(5_000) { m.state.first { it is Access.Subscribed } }
+        assertEquals(null, m.notice.value)
     }
 
     @Test fun oldVersionIsAskedToUpdate() = runBlocking {

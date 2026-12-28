@@ -71,12 +71,12 @@ private fun planName(iso: String): String = when (iso) {
     else -> periodName(iso)
 }
 
-/** تقريب لفوق: في أول التجربة "24 ساعة" لا "23". */
+/** الرقم نص حتى يظهر 24 لا ٢٤ كباقي التطبيق. تقريب لفوق: في أول التجربة "24 ساعة" لا "23". */
 @Composable
 private fun leftText(ms: Long): String {
     val minutes = ((ms + 59_999) / 60_000).toInt()
     val hours = (minutes + 59) / 60
-    return if (minutes < 60) pluralStringResource(R.plurals.minutes, minutes, minutes) else pluralStringResource(R.plurals.hours, hours, hours)
+    return if (minutes < 60) pluralStringResource(R.plurals.minutes, minutes, minutes.toString()) else pluralStringResource(R.plurals.hours, hours, hours.toString())
 }
 
 private fun date(ms: Long, language: Language): String =

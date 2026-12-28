@@ -102,6 +102,9 @@ data class Owned(val token: String, val acknowledged: Boolean)
 sealed interface BuyEvent {
     data class Bought(val purchase: Owned) : BuyEvent
     data object Pending : BuyEvent
+
+    /** الحساب مشترك من قبل، من موبايل آخر مثلًا. */
+    data object AlreadyOwned : BuyEvent
     data object Cancelled : BuyEvent
     data object Failed : BuyEvent
 }
@@ -175,6 +178,7 @@ class AccessManager(
                 store.events.collect { e ->
                     when (e) {
                         is BuyEvent.Bought -> { _notice.value = null; sync() }
+                        BuyEvent.AlreadyOwned -> restore()
                         BuyEvent.Pending -> _notice.value = BuyNotice.PENDING
                         BuyEvent.Failed -> _notice.value = BuyNotice.FAILED
                         BuyEvent.Cancelled -> _notice.value = null

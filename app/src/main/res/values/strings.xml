@@ -360,19 +360,19 @@
     <string name="plan_month">شهري</string>
     <string name="plan_year">سنوي</string>
     <plurals name="hours">
-        <item quantity="zero">%1$d ساعة</item>
+        <item quantity="zero">%1$s ساعة</item>
         <item quantity="one">ساعة</item>
         <item quantity="two">ساعتين</item>
-        <item quantity="few">%1$d ساعات</item>
-        <item quantity="many">%1$d ساعة</item>
-        <item quantity="other">%1$d ساعة</item>
+        <item quantity="few">%1$s ساعات</item>
+        <item quantity="many">%1$s ساعة</item>
+        <item quantity="other">%1$s ساعة</item>
     </plurals>
     <plurals name="minutes">
-        <item quantity="zero">%1$d دقيقة</item>
+        <item quantity="zero">%1$s دقيقة</item>
         <item quantity="one">دقيقة</item>
         <item quantity="two">دقيقتين</item>
-        <item quantity="few">%1$d دقايق</item>
-        <item quantity="many">%1$d دقيقة</item>
-        <item quantity="other">%1$d دقيقة</item>
+        <item quantity="few">%1$s دقايق</item>
+        <item quantity="many">%1$s دقيقة</item>
+        <item quantity="other">%1$s دقيقة</item>
     </plurals>
 </resources>
