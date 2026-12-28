@@ -133,6 +133,8 @@ fun TryScreen(app: AppViewModel, kind: DeviceKind, brand: String, onBack: () -> 
             val haptics = data?.settings?.haptics != false
             // آخر ضغطة تجربة للتكييف، فتبدأ شاشته بنفس الحالة.
             var acOn by rememberSaveable(index) { mutableStateOf(false) }
+            // "مش شغال" من غير ولا ضغطة ليست نتيجة.
+            var tried by rememberSaveable(index) { mutableStateOf(false) }
             Block {
                 when (set) {
                     is Candidate.Remote -> {
@@ -140,6 +142,7 @@ fun TryScreen(app: AppViewModel, kind: DeviceKind, brand: String, onBack: () -> 
                         val keys = testKeys(set.set)
                         KeyGrid(keys.map { it.button?.title() ?: labelText(it.label!!) }, haptics, "try", keys.map { it.button?.icon() }) {
                             app.clearError()
+                            tried = true
                             app.tap(keys[it].code)
                         }
                     }
@@ -148,21 +151,31 @@ fun TryScreen(app: AppViewModel, kind: DeviceKind, brand: String, onBack: () -> 
                         AcTry(haptics) { s ->
                             app.clearError()
                             acOn = s.on
+                            tried = true
                             app.tryAc(set.protocol, s)
                         }
                     }
                 }
             }
             Primary(stringResource(R.string.try_works), Modifier.testTag("try_works")) {
+                if (tried) app.shareResult(kind, brand, set, true)
                 when (set) {
                     is Candidate.Remote -> app.saveSetAsProfile(set.set, name, kind)
                     is Candidate.Ac -> app.saveAc(set.protocol, name, acOn)
                 }
                 onSaved()
             }
-            Secondary(stringResource(R.string.try_next), Modifier.testTag("try_next")) { index++ }
+            Secondary(stringResource(R.string.try_next), Modifier.testTag("try_next")) {
+                if (tried) app.shareResult(kind, brand, set, false)
+                index++
+            }
+            if (app.canShareResults) Block {
+                Toggle(stringResource(R.string.share_results), stringResource(R.string.share_results_body), data?.settings?.shareResults == true, "share_results") { v ->
+                    app.settings { it.copy(shareResults = v) }
+                }
+            }
         }
-        if (index > 0) Secondary(stringResource(R.string.try_previous)) { index-- }
+        if (index > 0) Secondary(stringResource(R.string.try_previous), Modifier.testTag("try_previous")) { index-- }
     }
 }
 

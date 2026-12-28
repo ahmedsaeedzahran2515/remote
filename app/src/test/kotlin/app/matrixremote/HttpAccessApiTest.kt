@@ -29,25 +29,32 @@ class HttpAccessApiTest {
     @After fun stop() = server.stop(0)
 
     @Test fun readsTheServerReply() = runBlocking {
-        val r = assertIs<ApiResult.Ok>(api.purchase("d", 3, 1, "tok")).reply
+        val r = assertIs<ApiResult.Ok>(api.purchase("d", 3, "tok")).reply
         assertEquals("yearly", r.subscription!!.basePlan)
         assertTrue(r.subscription.autoRenew)
-        assertEquals("""/v1/purchase {"device":"d","version":3,"trialStartedAt":1,"token":"tok"}""", requests.single())
+        assertEquals("""/v1/purchase {"device":"d","version":3,"token":"tok"}""", requests.single())
+    }
+
+    @Test fun feedbackCarriesNoDevice() = runBlocking {
+        api.feedback("TV", "LG", "lg1", true)
+        assertEquals("""/v1/feedback {"kind":"TV","brand":"LG","remote":"lg1","worked":true}""", requests.single())
+        server.stop(0)
+        api.feedback("TV", "LG", "lg1", true)
     }
 
     @Test fun errorsNeverLookLikeAnAnswer() = runBlocking {
         for (code in listOf(302, 429, 500, 503)) {
             status = code
-            assertEquals(ApiResult.Unreachable, api.session("d", 3, 1))
-            assertEquals(ApiResult.Unreachable, api.purchase("d", 3, 1, "tok"))
+            assertEquals(ApiResult.Unreachable, api.session("d", 3))
+            assertEquals(ApiResult.Unreachable, api.purchase("d", 3, "tok"))
         }
         status = 400
-        assertEquals(ApiResult.InvalidPurchase, api.purchase("d", 3, 1, "tok"))
-        assertEquals(ApiResult.Unreachable, api.session("d", 3, 1))
+        assertEquals(ApiResult.InvalidPurchase, api.purchase("d", 3, "tok"))
+        assertEquals(ApiResult.Unreachable, api.session("d", 3))
         status = 200
         body = "<html>login</html>"
-        assertEquals(ApiResult.Unreachable, api.session("d", 3, 1))
+        assertEquals(ApiResult.Unreachable, api.session("d", 3))
         server.stop(0)
-        assertEquals(ApiResult.Unreachable, api.session("d", 3, 1))
+        assertEquals(ApiResult.Unreachable, api.session("d", 3))
     }
 }

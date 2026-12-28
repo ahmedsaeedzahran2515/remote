@@ -42,9 +42,30 @@ class AccessTest {
     private suspend fun current() = Access.of(data.data.first(), now, 3)
     private suspend fun AccessManager.started() = apply { withTimeout(5_000) { state.first { it != null } } }
 
-    @Test fun trialIsOneDayThenExpiresWithNoServer() = runBlocking {
+    @Test fun trialNeedsTheServerOnceAndNeverStartsLocally() = runBlocking {
         api.online = false
+        val m = manager().started()
+        m.sync()
+        assertEquals(Access.NeedsInternet, current())
+        m.restore()
+        withTimeout(5_000) { m.notice.first { it == BuyNotice.OFFLINE } }
+        api.online = true
+        m.sync()
+        assertEquals(24 * HOUR, assertIs<Access.Trial>(current()).leftMs)
+        // مسح بيانات التطبيق بلا إنترنت لا يعطي يومًا جديدًا، ومع الإنترنت يرجع لنفس التجربة.
+        now += 25 * HOUR
+        api.online = false
+        data.updateData { AccessData() }
+        m.sync()
+        assertEquals(Access.NeedsInternet, current())
+        api.online = true
+        m.sync()
+        assertEquals(Access.Expired, current())
+    }
+
+    @Test fun trialIsOneDayThenExpiresWithNoServer() = runBlocking {
         manager().started().sync()
+        api.online = false
         assertEquals(24 * HOUR, assertIs<Access.Trial>(current()).leftMs)
         now += 24 * HOUR - 1
         assertTrue(current().canSend)
@@ -53,8 +74,9 @@ class AccessTest {
     }
 
     @Test fun movingTheClockBackDoesNotExtendTheTrial() = runBlocking {
-        api.online = false
         val m = manager().started()
+        m.sync()
+        api.online = false
         now += 23 * HOUR
         m.sync()
         now -= 20 * HOUR
@@ -72,15 +94,15 @@ class AccessTest {
     @Test fun reinstallKeepsTheOldTrial() = runBlocking {
         api.trialEnds = now - HOUR
         val m = manager().started()
-        assertTrue(current().canSend)
+        assertEquals(Access.NeedsInternet, current())
         m.sync()
         assertEquals(Access.Expired, current())
     }
 
     @Test fun backupFromAnotherPhoneIsNotTrusted() = runBlocking {
-        data.updateData { AccessData("other", now, now, ownedInPlay = true) }
+        data.updateData { AccessData("other", now, ownedInPlay = true) }
         val m = manager().started()
-        assertIs<Access.Trial>(m.state.value)
+        assertEquals(Access.NeedsInternet, m.state.value)
         assertFalse(data.data.first().ownedInPlay)
     }
 

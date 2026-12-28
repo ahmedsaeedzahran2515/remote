@@ -64,7 +64,7 @@ before(async () => {
 })
 after(() => mf.dispose())
 beforeEach(async () => {
-  for (const t of ['purchase_devices', 'purchases', 'devices', 'events', 'daily', 'config', 'login_failures']) await db.prepare(`DELETE FROM ${t}`).run()
+  for (const t of ['purchase_devices', 'purchases', 'devices', 'events', 'daily', 'config', 'login_failures', 'results']) await db.prepare(`DELETE FROM ${t}`).run()
   google.subs.clear(); google.acks = []; google.down = false; google.calls = 0
 })
 
@@ -107,10 +107,25 @@ test('new device gets exactly one day, once', async () => {
   assert.equal((await session(1, { trialStartedAt: Date.now() })).status, 'expired')
 })
 
-test('offline trial counts from its real start and can only shorten', async () => {
-  near((await session('a', { trialStartedAt: Date.now() - 10 * 3_600_000 })).accessUntil, Date.now() + 14 * 3_600_000)
-  assert.equal((await session('b', { trialStartedAt: Date.now() - 9 * DAY })).status, 'expired')
-  near((await session('c', { trialStartedAt: Date.now() + 9 * DAY })).accessUntil, Date.now() + DAY)
+test('the trial starts on the server and nothing the phone sends moves it', async () => {
+  for (const [i, at] of [-10 * 3_600_000, -9 * DAY, 9 * DAY].entries()) near((await session(`t${i}`, { trialStartedAt: Date.now() + at })).accessUntil, Date.now() + DAY)
+})
+
+test('remote results are counters with nothing about the person', async () => {
+  const send = (b: object) => post('/v1/feedback', { kind: 'TV', brand: 'LG', remote: 'lg1', worked: true, ...b })
+  for (const b of [{}, {}, { worked: false }, { brand: 'توشيبا', worked: false }]) assert.equal((await send(b)).status, 200)
+  for (const b of [{ kind: 'tv' }, { brand: '' }, { brand: 'x'.repeat(41) }, { brand: 'a\nb' }, { remote: 5 }, { worked: 1 }]) assert.equal((await send(b)).status, 400)
+  assert.equal((await adminCall('', 'GET', 'results')).status, 401)
+  const { results } = (await adminCall(await adminCookie(), 'GET', 'results')).body
+  assert.deepEqual(results, [
+    { kind: 'TV', brand: 'LG', remote: 'lg1', worked: 2, failed: 1 }, { kind: 'TV', brand: 'توشيبا', remote: 'lg1', worked: 0, failed: 1 },
+  ])
+  assert.equal((await db.prepare('SELECT COUNT(*) AS n FROM devices').first<{ n: number }>())!.n, 0)
+  // قاعدة ممتلئة: الجديد يُهمل والموجود يستمر.
+  await db.prepare("WITH RECURSIVE i(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM i WHERE n < 5000) INSERT INTO results (kind, brand, remote) SELECT 'TV', 'fill', n FROM i").run()
+  await send({ remote: 'new' }); await send({})
+  assert.equal(await db.prepare("SELECT 1 FROM results WHERE remote = 'new'").first(), null)
+  assert.equal((await db.prepare("SELECT worked AS n FROM results WHERE brand = 'LG'").first<{ n: number }>())!.n, 3)
 })
 
 test('two first opens at the same moment make one device', async () => {
@@ -120,7 +135,7 @@ test('two first opens at the same moment make one device', async () => {
 })
 
 test('bad requests are refused', async () => {
-  for (const b of [null, [], {}, { device: 'x', version: 1 }, { device: id(1) }, { device: id(1), version: -1 }, { device: id(1), version: 1, trialStartedAt: 'x' }, { device: id(1).toUpperCase(), version: 1 }]) {
+  for (const b of [null, [], {}, { device: 'x', version: 1 }, { device: id(1) }, { device: id(1), version: -1 }, { device: id(1), version: 1, token: 'short' }, { device: id(1).toUpperCase(), version: 1 }]) {
     assert.equal((await post('/v1/session', b)).status, 400, JSON.stringify(b))
   }
   assert.equal((await post('/v1/purchase', { device: id(1), version: 1 })).status, 400)

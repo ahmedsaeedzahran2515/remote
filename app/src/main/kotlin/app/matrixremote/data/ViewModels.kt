@@ -59,8 +59,11 @@ data class ImportReport(val fileName: String, val result: ImportResult)
 
 /** ريموت معروض للتجربة قبل حفظه. */
 sealed interface Candidate {
-    data class Remote(val set: RemoteSet) : Candidate
-    data class Ac(val protocol: AcProtocol) : Candidate
+    /** ثابت بين الموبايلات، حتى تتجمع النتائج. */
+    val id: String
+
+    data class Remote(val set: RemoteSet) : Candidate { override val id get() = set.id }
+    data class Ac(val protocol: AcProtocol) : Candidate { override val id get() = "ac:$protocol" }
 }
 
 /** البروفايلات والإعدادات والإرسال من شاشة الريموت. */
@@ -183,6 +186,9 @@ class AppViewModel(private val graph: AppGraph) : ViewModel() {
         guarded { graph.sender.send(protocol.encode(state, turning), "$protocol $state") }
 
     // ---------- المكتبة ----------
+
+    val canShareResults: Boolean get() = graph.canShareResults
+    fun shareResult(kind: DeviceKind, brand: String, c: Candidate, worked: Boolean) = graph.shareResult(kind, brand, c.id, worked)
 
     /** ما يُجرَّب لماركة: أنواع التكييف المعروفة لها، ثم ريموتات المكتبة، ثم باقي أنواع التكييف. */
     suspend fun candidates(kind: DeviceKind, brand: String): List<Candidate> {

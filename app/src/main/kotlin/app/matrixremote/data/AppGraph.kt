@@ -36,6 +36,7 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** قاعدة أكواد وخطة بحث لنوع جهاز واحد. */
@@ -43,12 +44,20 @@ class LoadedCodes(val kind: DeviceKind, val db: CodeDatabase, val plan: ScanPlan
 
 class AppGraph(
     val context: Context, val transmitter: IrTransmitter, storeDir: String = "datastore",
-    api: AccessApi? = BuildConfig.API_BASE.takeIf { it.isNotEmpty() }?.let(::HttpAccessApi),
+    private val api: AccessApi? = BuildConfig.API_BASE.takeIf { it.isNotEmpty() }?.let(::HttpAccessApi),
     store: Store = PlayStore(context), clock: () -> Long = System::currentTimeMillis,
 ) {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val stores = Stores(context, scope, storeDir)
     val access = AccessManager(stores.access, api, store, deviceId(context), BuildConfig.VERSION_CODE, transmitter.hasEmitter(), scope, clock)
+
+    val canShareResults = api != null
+
+    /** لا يرسل شيئًا إلا لو المستخدم وافق من الإعدادات أو شاشة التجربة. */
+    fun shareResult(kind: DeviceKind, brand: String, remote: String, worked: Boolean) {
+        val server = api ?: return
+        scope.launch { if (stores.app.data.first().settings.shareResults) server.feedback(kind.name, brand, remote, worked) }
+    }
 
     private val _log = MutableStateFlow<List<SentRecord>>(emptyList())
 

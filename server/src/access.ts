@@ -23,7 +23,7 @@ const supportCode = () => {
 const dayOf = (ms: number) => new Date(ms).toISOString().slice(0, 10)
 
 /** يسجل فتح التطبيق، ويبدأ التجربة لو الجهاز جديد. */
-export async function touchDevice(db: D1Database, cfg: Config, id: string, version: number, trialStartedAt: number | null): Promise<Device> {
+export async function touchDevice(db: D1Database, cfg: Config, id: string, version: number): Promise<Device> {
   const now = Date.now()
   const old = await db.prepare('SELECT * FROM devices WHERE id = ?').bind(id).first<Device>()
   if (old) {
@@ -34,12 +34,9 @@ export async function touchDevice(db: D1Database, cfg: Config, id: string, versi
     await db.batch(statements)
     return { ...old, last_seen_at: now, app_version: version }
   }
-  // تجربة بدأت بدون نت على الموبايل تُحسب من وقتها. القيمة تقدر تقصّر المدة فقط.
-  const length = cfg.trialHours * HOUR
-  const start = trialStartedAt === null ? now : Math.min(now, Math.max(trialStartedAt, now - length))
   const added = await db.prepare(
     'INSERT INTO devices (id, support_code, created_at, last_seen_at, trial_ends_at, app_version) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (id) DO NOTHING',
-  ).bind(id, supportCode(), now, now, start + length, version).run()
+  ).bind(id, supportCode(), now, now, now + cfg.trialHours * HOUR, version).run()
   if (added.meta.changes > 0) {
     await db.batch([
       db.prepare('INSERT INTO daily (day, new_devices, active_devices) VALUES (?, 1, 1) ON CONFLICT (day) DO UPDATE SET new_devices = new_devices + 1, active_devices = active_devices + 1').bind(dayOf(now)),

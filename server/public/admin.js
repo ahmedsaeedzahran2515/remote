@@ -199,6 +199,31 @@ async function log() {
   return [h('section', { className: 'card' }, h('h2', {}, 'آخر 100 حدث'), events.length ? table(['الوقت', 'الحدث', 'الجهاز', 'تفاصيل'], eventRows(events, true)) : h('p', { className: 'soft' }, 'لسه مفيش أحداث.'))]
 }
 
+const DEVICE = {
+  RECEIVER: 'ريسيفر', TV: 'تلفزيون', AC: 'تكييف', PROJECTOR: 'بروجكتور', SOUND: 'صوتيات', FAN: 'مروحة', STREAMING: 'ميديا', LIGHT: 'إضاءة', OTHER: 'تاني',
+}
+async function results() {
+  const { results: all } = await api('results')
+  if (!all.length) return [h('section', { className: 'card' }, h('h2', {}, 'نتائج الريموتات'), h('p', { className: 'soft' }, 'لسه مفيش نتائج. بتيجي من الناس اللي وافقت تبعت نتيجة التجربة.'))]
+  const brands = new Map()
+  for (const r of all) {
+    const k = `${r.kind}|${r.brand}`
+    const b = brands.get(k) ?? { kind: r.kind, brand: r.brand, worked: 0, failed: 0 }
+    b.worked += r.worked
+    b.failed += r.failed
+    brands.set(k, b)
+  }
+  const missing = [...brands.values()].filter((b) => !b.worked).sort((a, b) => b.failed - a.failed)
+  const name = (r) => [DEVICE[r.kind] ?? r.kind, ltr(r.brand)]
+  return [
+    h('section', { className: 'card' }, h('h2', {}, 'ماركات اتجرّبت ومفيش ريموت اشتغل'), missing.length
+      ? table(['النوع', 'الماركة', 'تجارب فاشلة'], missing.slice(0, 50).map((b) => [...name(b), num.format(b.failed)]))
+      : h('p', { className: 'soft' }, 'كل ماركة اتجرّبت لقت ريموت شغال.')),
+    h('section', { className: 'card' }, h('h2', {}, 'كل الريموتات'),
+      table(['النوع', 'الماركة', 'الريموت', 'اشتغل', 'مشتغلش'], all.map((r) => [...name(r), ltr(r.remote), num.format(r.worked), num.format(r.failed)]))),
+  ]
+}
+
 async function settings() {
   const c = await api('config')
   const field = (id, label, hint, props) => {
@@ -226,7 +251,7 @@ async function settings() {
   ]
 }
 
-const TABS = [['overview', 'نظرة عامة', overview], ['devices', 'الأجهزة', devices], ['events', 'السجل', log], ['settings', 'الإعدادات', settings]]
+const TABS = [['overview', 'نظرة عامة', overview], ['devices', 'الأجهزة', devices], ['results', 'الريموتات', results], ['events', 'السجل', log], ['settings', 'الإعدادات', settings]]
 let current = 0
 async function show() {
   const [name, id] = location.hash.slice(1).split('/')

@@ -95,6 +95,7 @@ fun accessText(a: Access, language: Language): String = when (a) {
     is Access.Granted -> stringResource(R.string.access_granted, date(a.until, language))
     Access.Expired -> stringResource(R.string.access_expired)
     Access.UpdateNeeded -> stringResource(R.string.update_title)
+    Access.NeedsInternet -> stringResource(R.string.net_title)
 }
 
 fun openLink(context: Context, url: String) {
@@ -127,6 +128,15 @@ fun PaywallScreen(access: AccessManager, language: Language, onBack: (() -> Unit
                 openLink(context, "https://play.google.com/store/apps/details?id=${context.packageName}")
             }
             Secondary(stringResource(R.string.profiles), onClick = onDevices)
+            return@Page
+        }
+        if (a == Access.NeedsInternet) {
+            IconTile(R.drawable.ic_wifi, active = true, size = 64.dp)
+            Hero(stringResource(R.string.net_title), stringResource(R.string.net_body))
+            if (notice == BuyNotice.OFFLINE && !busy) ErrorText(stringResource(R.string.pay_offline), Modifier.testTag("notice"))
+            if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+            Primary(stringResource(R.string.net_retry), Modifier.testTag("net_retry"), enabled = !busy) { access.restore() }
+            if (onBack == null) Secondary(stringResource(R.string.settings), onClick = onSettings)
             return@Page
         }
         IconTile(R.drawable.ic_remote, active = true, size = 64.dp)

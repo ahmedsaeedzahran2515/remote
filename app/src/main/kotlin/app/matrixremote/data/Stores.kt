@@ -38,6 +38,8 @@ data class Settings(
     val haptics: Boolean = true,
     val fullFrameRepeat: Boolean = false,
     val wifiExperimental: Boolean = false,
+    /** إرسال نتيجة تجربة الريموتات، بموافقة صريحة. */
+    val shareResults: Boolean = false,
 )
 
 @Serializable

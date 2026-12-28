@@ -38,24 +38,26 @@ class FakeApi(val clock: () -> Long) : AccessApi {
     var validTokens = setOf("token")
     var subscribedUntil: Long? = null
     val calls = mutableListOf<String>()
+    val results = java.util.concurrent.CopyOnWriteArrayList<String>()
+    override suspend fun feedback(kind: String, brand: String, remote: String, worked: Boolean) { results += "$kind $brand $remote $worked" }
 
-    private fun reply(trialStartedAt: Long): SessionReply {
+    private fun reply(): SessionReply {
         val now = clock()
-        val ends = trialEnds ?: (minOf(trialStartedAt, now) + 24 * HOUR).also { trialEnds = it }
+        val ends = trialEnds ?: (now + 24 * HOUR).also { trialEnds = it }
         val sub = subscribedUntil?.takeIf { it > now }
         return SessionReply(now, if (sub != null) "subscribed" else if (now < ends) "trial" else "expired", sub ?: ends, "ABCD-2345", minVersion, "", sub?.let { SubscriptionInfo("monthly", it, true) })
     }
 
-    override suspend fun session(device: String, version: Int, trialStartedAt: Long): ApiResult {
+    override suspend fun session(device: String, version: Int): ApiResult {
         calls += "session"
-        return if (online) ApiResult.Ok(reply(trialStartedAt)) else ApiResult.Unreachable
+        return if (online) ApiResult.Ok(reply()) else ApiResult.Unreachable
     }
 
-    override suspend fun purchase(device: String, version: Int, trialStartedAt: Long, token: String): ApiResult {
+    override suspend fun purchase(device: String, version: Int, token: String): ApiResult {
         calls += "purchase"
         if (!online) return ApiResult.Unreachable
         if (token !in validTokens) return ApiResult.InvalidPurchase
         subscribedUntil = clock() + 30 * 24 * HOUR
-        return ApiResult.Ok(reply(trialStartedAt))
+        return ApiResult.Ok(reply())
     }
 }

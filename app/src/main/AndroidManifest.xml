@@ -10,9 +10,10 @@
     <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
     <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
 
+    <!-- required: المتجر يخفي التطبيق عن الموبايلات التي لا تعلن عن IR. التثبيت من ملف APK لا يتأثر. -->
     <uses-feature
         android:name="android.hardware.consumerir"
-        android:required="false" />
+        android:required="true" />
     <uses-feature
         android:name="android.hardware.wifi"
         android:required="false" />

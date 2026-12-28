@@ -171,6 +171,11 @@ admin.get('/events', async (c) => {
   return c.json({ events: results })
 })
 
+admin.get('/results', async (c) => {
+  const { results } = await c.env.DB.prepare('SELECT * FROM results ORDER BY worked + failed DESC, kind, brand, remote LIMIT 500').all()
+  return c.json({ results })
+})
+
 admin.get('/config', async (c) =>
   c.json({ ...(await readConfig(c.env.DB)), setup: { google: !!c.env.GOOGLE_SERVICE_ACCOUNT, rtdn: !!c.env.RTDN_KEY, playUrl: !!c.env.PLAY_URL } }))
 

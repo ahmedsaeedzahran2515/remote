@@ -614,14 +614,18 @@ fun SettingsScreen(app: AppViewModel, access: AccessManager, onBack: () -> Unit,
         Label(stringResource(R.string.settings_control))
         Block {
             Toggle(stringResource(R.string.haptics), null, s.haptics) { v -> app.settings { it.copy(haptics = v) } }
+            if (app.canShareResults) Toggle(stringResource(R.string.share_results), stringResource(R.string.share_results_body), s.shareResults) { v ->
+                app.settings { it.copy(shareResults = v) }
+            }
             Toggle(stringResource(R.string.full_repeat), stringResource(R.string.full_repeat_body), s.fullFrameRepeat) { v ->
                 app.settings { it.copy(fullFrameRepeat = v) }
             }
-            Toggle(stringResource(R.string.wifi_toggle), stringResource(R.string.wifi_body), s.wifiExperimental) { v ->
+            // وضع الريسيفر على الواي فاي لم يُجرَّب على جهاز حقيقي، فلا يظهر في نسخة المتجر.
+            if (BuildConfig.TEST_SIGNED) Toggle(stringResource(R.string.wifi_toggle), stringResource(R.string.wifi_body), s.wifiExperimental) { v ->
                 app.settings { it.copy(wifiExperimental = v) }
             }
         }
-        if (s.wifiExperimental) RowItem(stringResource(R.string.wifi_open), icon = R.drawable.ic_wifi, onClick = onWifi)
+        if (BuildConfig.TEST_SIGNED && s.wifiExperimental) RowItem(stringResource(R.string.wifi_open), icon = R.drawable.ic_wifi, onClick = onWifi)
         Label(stringResource(R.string.settings_support))
         RowItem(stringResource(R.string.help_row), body = stringResource(R.string.help_row_body), icon = R.drawable.ic_help, onClick = onHelp)
         RowItem(stringResource(R.string.diagnostics), Modifier.testTag("open_diagnostics"), stringResource(R.string.diagnostics_body), R.drawable.ic_bug, onClick = onDiagnostics)
@@ -681,8 +685,8 @@ fun LicensesScreen(onBack: () -> Unit) = Page(stringResource(R.string.licenses),
 }
 
 @Composable
-private fun Toggle(title: String, body: String?, value: Boolean, onChange: (Boolean) -> Unit) = Row(
-    Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(value, role = Role.Switch, onValueChange = onChange),
+fun Toggle(title: String, body: String?, value: Boolean, tag: String = "", onChange: (Boolean) -> Unit) = Row(
+    Modifier.testTag(tag).fillMaxWidth().heightIn(min = 48.dp).toggleable(value, role = Role.Switch, onValueChange = onChange),
     Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
 ) {
     Column(Modifier.weight(1f)) {

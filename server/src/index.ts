@@ -1,4 +1,4 @@
-import { Hono } from 'hono'
+import { type Context, Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { HTTPException } from 'hono/http-exception'
 import { secureHeaders } from 'hono/secure-headers'
@@ -32,26 +32,29 @@ async function describe(env: Env, cfg: Config, d: Device) {
   }
 }
 
-interface DeviceRequest { device: string; version: number; trialStartedAt: number | null; token: string | null }
+interface DeviceRequest { device: string; version: number; token: string | null }
 
 function parse(b: unknown): DeviceRequest | null {
   if (!b || typeof b !== 'object') return null
-  const { device, version, trialStartedAt, token } = b as Record<string, unknown>
+  const { device, version, token } = b as Record<string, unknown>
   if (typeof device !== 'string' || !/^[0-9a-f]{64}$/.test(device)) return null
   if (typeof version !== 'number' || !Number.isInteger(version) || version < 0 || version > 1e9) return null
-  if (trialStartedAt != null && (typeof trialStartedAt !== 'number' || !Number.isSafeInteger(trialStartedAt))) return null
   if (token != null && (typeof token !== 'string' || token.length < 10 || token.length > 4096)) return null
-  return { device, version, trialStartedAt: (trialStartedAt as number | null) ?? null, token: (token as string | null) ?? null }
+  return { device, version, token: (token as string | null) ?? null }
+}
+
+const tooFast = async (c: Context<{ Bindings: Env }>) => {
+  const ip = c.req.header('cf-connecting-ip')
+  return !!ip && !!c.env.LIMIT && !(await c.env.LIMIT.limit({ key: ip })).success
 }
 
 app.on('POST', ['/v1/session', '/v1/purchase'], async (c) => {
-  const ip = c.req.header('cf-connecting-ip')
-  if (ip && c.env.LIMIT && !(await c.env.LIMIT.limit({ key: ip })).success) return c.json({ error: 'slow_down' }, 429)
+  if (await tooFast(c)) return c.json({ error: 'slow_down' }, 429)
   const r = parse(await c.req.json().catch(() => null))
   const buying = c.req.path === '/v1/purchase'
   if (!r || (buying && !r.token)) return c.json({ error: 'bad_request' }, 400)
   const cfg = await readConfig(c.env.DB)
-  const d = await touchDevice(c.env.DB, cfg, r.device, r.version, r.trialStartedAt)
+  const d = await touchDevice(c.env.DB, cfg, r.device, r.version)
   if (buying) {
     try {
       await claimPurchase(c.env, d, r.token!)
@@ -65,6 +68,22 @@ app.on('POST', ['/v1/session', '/v1/purchase'], async (c) => {
     }
   }
   return c.json(await describe(c.env, cfg, d))
+})
+
+/** نتيجة تجربة ريموت، بموافقة المستخدم. عدّادات مجمّعة فقط: لا جهاز ولا IP ولا وقت لكل نتيجة. */
+app.post('/v1/feedback', async (c) => {
+  if (await tooFast(c)) return c.json({ error: 'slow_down' }, 429)
+  const b = await c.req.json().catch(() => null)
+  const { kind, brand, remote, worked } = (b && typeof b === 'object' ? b : {}) as Record<string, unknown>
+  const text = (v: unknown, max: number) => typeof v === 'string' && v.length > 0 && v.length <= max && !/\p{C}/u.test(v)
+  if (typeof kind !== 'string' || !/^[A-Z]{2,12}$/.test(kind) || !text(brand, 40) || !text(remote, 120) || typeof worked !== 'boolean') return c.json({ error: 'bad_request' }, 400)
+  // الحد يمنع ملء القاعدة بأسماء مخترعة. الصفوف الموجودة تستمر في العد.
+  await c.env.DB.prepare(
+    `INSERT INTO results (kind, brand, remote, worked, failed) SELECT ?1, ?2, ?3, ?4, 1 - ?4
+     WHERE EXISTS (SELECT 1 FROM results WHERE kind = ?1 AND brand = ?2 AND remote = ?3) OR (SELECT COUNT(*) FROM results) < 5000
+     ON CONFLICT (kind, brand, remote) DO UPDATE SET worked = worked + excluded.worked, failed = failed + excluded.failed`,
+  ).bind(kind, brand, remote, worked ? 1 : 0).run()
+  return c.json({ ok: true })
 })
 
 /** إشعارات Google Play عبر Pub/Sub push. الإشعار نفسه لا نثق فيه، نسأل Google عن الحالة. */

@@ -399,6 +399,39 @@ class AppFlowTest {
         check()
     }
 
+    @Test fun firstOpenWithoutInternetWaitsThenResultsAreSharedOnlyWithConsent() {
+        val api = FakeApi { System.currentTimeMillis() }.apply { online = false }
+        newGraph(api)
+        launch()
+        click("welcome_next")
+        click("kind_TV")
+        click("brand_BenQ")
+        await("net_retry")
+        assertTrue(tx.sent.isEmpty())
+        api.online = true
+        click("net_retry")
+        // بدون موافقة لا يُرسل شيء.
+        click("try_0")
+        click("try_next")
+        settle(300)
+        assertTrue(api.results.isEmpty())
+        click("share_results")
+        until { runBlocking { graph.stores.app.data.first().settings.shareResults } }
+        // تخطي ريموت من غير تجربته ليس نتيجة.
+        click("try_next")
+        settle(300)
+        assertTrue(api.results.isEmpty())
+        click("try_previous")
+        click("try_0")
+        click("try_next")
+        until { api.results.size == 1 }
+        click("try_0")
+        click("try_works")
+        until { api.results.size == 2 }
+        assertTrue(api.results[0].startsWith("TV BenQ ") && api.results[0].endsWith(" false"), "${api.results}")
+        assertTrue(api.results[1].endsWith(" true"))
+    }
+
     @Test fun airConditionerSendsItsWholeStateAndRemembersIt() {
         launch()
         click("welcome_next")

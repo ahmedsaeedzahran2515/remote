@@ -390,4 +390,9 @@
     <string name="ac_off_hint">Set what you want. Turning on sends all of it.</string>
     <string name="ac_one_way">This shows the last thing sent from here. Changes made with the original remote do not appear.</string>
     <string name="ac_power_toggles">This type has one key for on and off. If the screen is the opposite of the AC, press it once more.</string>
+    <string name="net_title">Connect to the internet once</string>
+    <string name="net_body">Our server starts the free trial. After that, the remote works offline.</string>
+    <string name="net_retry">Try again</string>
+    <string name="share_results">Share test results</string>
+    <string name="share_results_body">This tells us which remote worked with which brand. Only the device type, brand and remote number are sent, with nothing that identifies you.</string>
 </resources>

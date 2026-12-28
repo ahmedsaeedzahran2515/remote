@@ -398,4 +398,9 @@
     <string name="ac_off_hint">ظبّط اللي عايزه، ولما تضغط تشغيل هيتبعت كله.</string>
     <string name="ac_one_way">الشاشة بتعرض آخر حاجة اتبعتت من هنا. لو حد غيّرها بالريموت الأصلي مش هتتغير هنا.</string>
     <string name="ac_power_toggles">النوع ده فيه زر واحد للتشغيل والإطفاء. لو الشاشة عكس التكييف، اضغطه مرة كمان.</string>
+    <string name="net_title">محتاجين إنترنت مرة واحدة</string>
+    <string name="net_body">بنبدأ التجربة المجانية من السيرفر. بعد كده الريموت بيشتغل من غير نت.</string>
+    <string name="net_retry">جرّب تاني</string>
+    <string name="share_results">ابعت نتيجة التجربة</string>
+    <string name="share_results_body">بنعرف أنهي ريموت اشتغل مع أنهي ماركة. بيتبعت نوع الجهاز والماركة ورقم الريموت بس، من غير أي حاجة تعرّفك.</string>
 </resources>

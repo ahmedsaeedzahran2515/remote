@@ -37,7 +37,6 @@ data class SubscriptionInfo(val basePlan: String = "", val expiresAt: Long = 0, 
 @Serializable
 data class AccessData(
     val device: String = "",
-    val trialStartedAt: Long = 0,
     /** أكبر وقت شافه التطبيق، فترجيع ساعة الموبايل لا يمد المدة. */
     val lastSeen: Long = 0,
     /** ساعة السيرفر ناقص ساعة الموبايل. */
@@ -57,13 +56,14 @@ sealed interface Access {
     data class Subscribed(val until: Long, val autoRenew: Boolean) : Access { override val canSend = true }
     data class Granted(val until: Long) : Access { override val canSend = true }
     data object Expired : Access { override val canSend = false }
+
+    /** أول فتح: التجربة تبدأ من السيرفر، فمسح بيانات التطبيق لا يبدأ تجربة جديدة. مرة واحدة فقط. */
+    data object NeedsInternet : Access { override val canSend = false }
     data object UpdateNeeded : Access { override val canSend = false }
 
     companion object {
-        const val TRIAL_MS = 24 * 3_600_000L
-
         /** الاشتراك المتجدد قد يتجدد والموبايل بلا إنترنت، فلا نقفله فورًا. */
-        const val RENEWAL_GRACE_MS = 3 * TRIAL_MS
+        const val RENEWAL_GRACE_MS = 3 * 24 * 3_600_000L
 
         fun time(d: AccessData, now: Long): Long = maxOf(now + d.clockSkew, d.lastSeen)
 
@@ -76,10 +76,11 @@ sealed interface Access {
                 if (t < s.accessUntil + if (renews) RENEWAL_GRACE_MS else 0) return Subscribed(s.accessUntil, renews)
             }
             if (d.ownedInPlay) return Subscribed(0, true)
-            val until = s?.accessUntil ?: (d.trialStartedAt + TRIAL_MS)
+            if (s == null) return NeedsInternet
+            val until = s.accessUntil
             return when {
                 t >= until -> Expired
-                s?.status == "granted" -> Granted(until)
+                s.status == "granted" -> Granted(until)
                 else -> Trial(until - t)
             }
         }
@@ -130,8 +131,11 @@ sealed interface ApiResult {
 }
 
 interface AccessApi {
-    suspend fun session(device: String, version: Int, trialStartedAt: Long): ApiResult
-    suspend fun purchase(device: String, version: Int, trialStartedAt: Long, token: String): ApiResult
+    suspend fun session(device: String, version: Int): ApiResult
+    suspend fun purchase(device: String, version: Int, token: String): ApiResult
+
+    /** نتيجة تجربة ريموت، بلا أي معرّف للجهاز. تُرسل بموافقة المستخدم فقط. */
+    suspend fun feedback(kind: String, brand: String, remote: String, worked: Boolean)
 }
 
 /** رسالة قصيرة لشاشة الاشتراك. */
@@ -191,7 +195,7 @@ class AccessManager(
     private suspend fun begin() {
         data.updateData { d ->
             val now = clock()
-            if (d.device == device) d.copy(lastSeen = maxOf(d.lastSeen, now + d.clockSkew)) else AccessData(device, trialStartedAt = now, lastSeen = now)
+            if (d.device == device) d.copy(lastSeen = maxOf(d.lastSeen, now + d.clockSkew)) else AccessData(device, lastSeen = now)
         }
     }
 
@@ -228,12 +232,11 @@ class AccessManager(
             begin()
             val owned = store.owned()
             if (owned != null) data.updateData { it.copy(ownedInPlay = owned.isNotEmpty()) }
-            val d = data.data.first()
-            var result = if (owned.isNullOrEmpty()) null else server.purchase(device, version, d.trialStartedAt, owned.first().token)
+            var result = if (owned.isNullOrEmpty()) null else server.purchase(device, version, owned.first().token)
             if (result == ApiResult.InvalidPurchase) data.updateData { it.copy(ownedInPlay = false) }
             // Google ترجع الفلوس لو الشراء لم يُؤكد خلال 3 أيام. السيرفر يؤكده، وهنا الاحتياطي.
             if (result == ApiResult.Unreachable) owned.orEmpty().filter { !it.acknowledged }.forEach { store.acknowledge(it.token) }
-            if (result == null || result == ApiResult.InvalidPurchase) result = server.session(device, version, d.trialStartedAt)
+            if (result == null || result == ApiResult.InvalidPurchase) result = server.session(device, version)
             if (result is ApiResult.Ok) {
                 val r = result.reply
                 val now = clock()
