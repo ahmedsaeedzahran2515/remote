@@ -1,5 +1,7 @@
 package app.matrixremote.data
 
+import android.util.Log
+import app.matrixremote.BuildConfig
 import androidx.datastore.core.DataStore
 import app.matrixremote.access.Access
 import app.matrixremote.ir.AcProtocol
@@ -133,7 +135,8 @@ class HttpContentApi(private val base: String) : ContentApi {
                 204 -> Fetched.Same
                 else -> Fetched.Failed
             }
-        } catch (_: IOException) {
+        } catch (e: IOException) {
+            if (BuildConfig.TEST_SIGNED) Log.w("RemoteContent", "$path: $e / ${e.cause}")
             Fetched.Failed
         } finally {
             c.disconnect()

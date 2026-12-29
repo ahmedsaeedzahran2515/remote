@@ -47,11 +47,17 @@ find_tag() {
   return 1
 }
 # && ضرورية: داخل شرط يتعطل set -e، فخطوة فاشلة في النص كانت ستمر بصمت.
+# سبب فشل الاتصال، من غير تخمين.
+server_why() {
+  adb shell date
+  adb shell ping -c 1 -W 5 1.1.1.1 || true
+  adb logcat -d | grep -iE 'RemoteContent|ssl|certif|conscrypt|UnknownHost|NetworkSecurity' | tail -20 || true
+}
 # النسخة التجريبية (بعد R8) تكلم السيرفر المنشور فعلًا وتقرأ رده.
 check_server() {
   find "$apks/apk" -name '*-TEST.apk' | grep -q . || return 0
   find_tag open_settings tap &&
-    find_tag content_synced &&
+    { find_tag content_synced || { server_why; false; }; } &&
     adb exec-out screencap -p > "$out/release_server.png" &&
     adb shell input keyevent KEYCODE_BACK
 }
