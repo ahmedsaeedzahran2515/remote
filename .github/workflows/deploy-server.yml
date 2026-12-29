@@ -54,6 +54,7 @@ jobs:
           if [ "$workers" != 200 ] && [ "$d1" != 200 ]; then stop "التوكن سليم لكن مش مسموح له بالحساب ده: CLOUDFLARE_ACCOUNT_ID لحساب تاني، أو التوكن مربوط بحساب تاني."; fi
           [ "$workers" = 200 ] || stop "التوكن ناقصه صلاحية Workers Scripts Edit."
           [ "$d1" = 200 ] || stop "التوكن ناقصه صلاحية D1 Edit."
+          if [ "$(ask /user/tokens)" = 200 ]; then echo "::warning::التوكن عليه صلاحية API Tokens من غير داعي. شيلها من User policy."; else echo "extra=no"; fi
       - run: npm ci
       - run: npx tsc --noEmit
       - run: npm test
