@@ -39,6 +39,21 @@ jobs:
           [ -n "$CLOUDFLARE_ACCOUNT_ID" ] || missing="$missing CLOUDFLARE_ACCOUNT_ID"
           [ "${#ADMIN_PASSWORD}" -ge 12 ] || missing="$missing ADMIN_PASSWORD(12+)"
           if [ -n "$missing" ]; then echo "::error::ناقص في Secrets:$missing"; exit 1; fi
+      - name: فحص صلاحيات Cloudflare
+        # يطبع سبب المشكلة فقط، ولا يطبع التوكن ولا رقم الحساب.
+        run: |
+          api=https://api.cloudflare.com/client/v4
+          ask() { curl -sS -o "$RUNNER_TEMP/r.json" -w '%{http_code}' -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$api$1" || true; }
+          stop() { echo "::error::$1"; exit 1; }
+          [[ "$CLOUDFLARE_ACCOUNT_ID" =~ ^[0-9a-f]{32}$ ]] || stop "CLOUDFLARE_ACCOUNT_ID شكله غلط (${#CLOUDFLARE_ACCOUNT_ID} حرف): لازم 32 حرف ورقم صغير من غير مسافات."
+          [[ "$CLOUDFLARE_API_TOKEN" =~ ^[A-Za-z0-9_-]+$ ]] || stop "CLOUDFLARE_API_TOKEN فيه مسافة أو سطر زيادة."
+          user=$(ask /user/tokens/verify); account=$(ask "/accounts/$CLOUDFLARE_ACCOUNT_ID/tokens/verify")
+          workers=$(ask "/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts"); d1=$(ask "/accounts/$CLOUDFLARE_ACCOUNT_ID/d1/database")
+          echo "token(user)=$user token(account)=$account workers=$workers d1=$d1"
+          if [ "$user" != 200 ] && [ "$account" != 200 ]; then stop "CLOUDFLARE_API_TOKEN نفسه مش صالح: اتنسخ غلط أو ناقص أو اتغيّر."; fi
+          if [ "$workers" != 200 ] && [ "$d1" != 200 ]; then stop "التوكن سليم لكن مش مسموح له بالحساب ده: CLOUDFLARE_ACCOUNT_ID لحساب تاني، أو التوكن مربوط بحساب تاني."; fi
+          [ "$workers" = 200 ] || stop "التوكن ناقصه صلاحية Workers Scripts Edit."
+          [ "$d1" = 200 ] || stop "التوكن ناقصه صلاحية D1 Edit."
       - run: npm ci
       - run: npx tsc --noEmit
       - run: npm test
