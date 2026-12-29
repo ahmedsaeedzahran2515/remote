@@ -16,7 +16,7 @@
 
 ## التثبيت من الموبايل
 
-1. نزّل [النسخة التجريبية 1.2.1](https://github.com/ahmedsaeedzahran2515/remote/raw/claude/nifty-hypatia-xrxruv/apk/remote-control-1.2.1-TEST.apk) من فولدر `apk`.
+1. نزّل [النسخة التجريبية 1.2.2](https://github.com/ahmedsaeedzahran2515/remote/raw/claude/nifty-hypatia-xrxruv/apk/remote-control-1.2.2-TEST.apk) من فولدر `apk`.
 2. افتح الملف، واسمح للمتصفح أو مدير الملفات بتثبيت التطبيقات.
 
 النسخة دي بتتثبت **جنب** تطبيق "ريموت ماتريكس" القديم مش فوقه، لأن اسم الحزمة اتغيّر. لو عدّلت ريموت في القديم، صدّره كملف واستورده هنا قبل ما تمسح القديم.
