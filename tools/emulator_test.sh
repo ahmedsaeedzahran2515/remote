@@ -50,14 +50,25 @@ find_tag() {
 # سبب فشل الاتصال، من غير تخمين.
 server_why() {
   adb shell date
-  adb shell ping -c 1 -W 5 1.1.1.1 || true
+  adb shell 'getprop | grep -iE "dns|net.eth|dhcp"; ip addr; ip route; ip -6 route' || true
+  for a in 1.1.1.1 10.0.2.2; do adb shell "echo | nc -w 5 $a 443 >/dev/null 2>&1; echo tcp $a: \$?" || true; done
   adb logcat -d | grep -iE 'RemoteContent|ssl|certif|conscrypt|UnknownHost|NetworkSecurity' | tail -20 || true
+}
+# النت في المحاكي قد يتأخر بعد الإقلاع، فنعيد المحاولة من الزر كما يفعل المستخدم.
+synced() {
+  local i
+  for i in 1 2 3 4; do
+    if dump | grep -q 'resource-id="content_synced"'; then echo "ok: content_synced"; return 0; fi
+    find_tag content_sync tap || true
+    sleep 12
+  done
+  find_tag content_synced
 }
 # النسخة التجريبية (بعد R8) تكلم السيرفر المنشور فعلًا وتقرأ رده.
 check_server() {
   find "$apks/apk" -name '*-TEST.apk' | grep -q . || return 0
   find_tag open_settings tap &&
-    { find_tag content_synced || { server_why; false; }; } &&
+    { synced || { server_why; false; }; } &&
     adb exec-out screencap -p > "$out/release_server.png" &&
     adb shell input keyevent KEYCODE_BACK
 }
