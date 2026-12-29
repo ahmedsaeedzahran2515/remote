@@ -19,8 +19,8 @@ android {
         applicationId = "app.irremote.control"
         minSdk = 24
         targetSdk = 37
-        versionCode = System.getenv("VERSION_CODE")?.toIntOrNull() ?: 7
-        versionName = System.getenv("VERSION_NAME")?.takeIf { it.isNotBlank() } ?: "1.2.2"
+        versionCode = System.getenv("VERSION_CODE")?.toIntOrNull() ?: 8
+        versionName = System.getenv("VERSION_NAME")?.takeIf { it.isNotBlank() } ?: "1.2.3"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // عنوان السيرفر، من gradle.properties. النسخة التجريبية تأخذ منه المحتوى فقط، والاشتراك في الموقّعة.
         val api = (System.getenv("API_BASE_URL")?.takeIf { it.isNotBlank() } ?: providers.gradleProperty("apiBaseUrl").get()).trim().trimEnd('/')

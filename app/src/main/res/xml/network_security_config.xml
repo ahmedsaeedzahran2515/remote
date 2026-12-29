@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- شهادة السيرفر من Let's Encrypt أو Google Trust Services، وأندرويد 7 القديم لا يعرف جذورهما.
+<!-- شهادة السيرفر من Let's Encrypt أو Google Trust Services، والموبايلات القديمة قد لا تعرف جذورهما.
      الإضافة فوق جذور النظام، لا بدلًا منها. -->
 <network-security-config>
     <base-config>

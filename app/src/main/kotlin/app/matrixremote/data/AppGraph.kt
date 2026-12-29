@@ -1,6 +1,7 @@
 package app.matrixremote.data
 
 import android.content.Context
+import android.os.Build
 import android.os.SystemClock
 import app.matrixremote.BuildConfig
 import app.matrixremote.access.AccessApi
@@ -62,13 +63,19 @@ import kotlinx.coroutines.withTimeoutOrNull
 /** قاعدة أكواد وخطة بحث لنوع جهاز واحد. */
 class LoadedCodes(val kind: DeviceKind, val db: CodeDatabase, val plan: ScanPlan)
 
+/**
+ * null: التطبيق يعمل بلا سيرفر، فلا تجربة ولا اشتراك ولا محتوى جديد.
+ * مكتبة TLS في أندرويد 7.0 ترفض شهادة workers.dev (مُجرَّب على emulator)، ولو طلبنا السيرفر هناك يظل التطبيق مقفولًا للأبد.
+ */
+fun serverBase(base: String = BuildConfig.API_BASE, sdk: Int = Build.VERSION.SDK_INT): String? = base.takeIf { it.isNotEmpty() && sdk > Build.VERSION_CODES.N }
+
 class AppGraph(
     val context: Context, val transmitter: IrTransmitter, storeDir: String = "datastore",
-    private val api: AccessApi? = BuildConfig.API_BASE.takeIf { it.isNotEmpty() }?.let(::HttpAccessApi),
+    private val api: AccessApi? = serverBase()?.let(::HttpAccessApi),
     store: Store = PlayStore(context), clock: () -> Long = System::currentTimeMillis,
     val tvs: (Context) -> Flow<TvFound> = ::discoverTvs,
     private val tvFactory: (TvLink, TvIdentity) -> TvClient = TvClient::of,
-    contentApi: ContentApi? = BuildConfig.API_BASE.takeIf { it.isNotEmpty() }?.let(::HttpContentApi),
+    contentApi: ContentApi? = serverBase()?.let(::HttpContentApi),
     /** النسخة التجريبية مفتوحة: تأخذ المحتوى من السيرفر، ولا تبدأ تجربة ولا تسجل الجهاز. */
     paid: Boolean = true,
 ) {

@@ -147,4 +147,10 @@ class ContentTest {
         server.stop(0)
         assertEquals(Fetched.Failed, http.get("content", "0.0"))
     }
+
+    @Test fun android70RunsWithoutTheServerItCannotReach() {
+        assertEquals(null, app.matrixremote.data.serverBase("https://x.example", 24))
+        assertEquals("https://x.example", app.matrixremote.data.serverBase("https://x.example", 25))
+        assertEquals(null, app.matrixremote.data.serverBase("", 35))
+    }
 }

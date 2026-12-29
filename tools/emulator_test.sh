@@ -67,6 +67,11 @@ synced() {
 # النسخة التجريبية (بعد R8) تكلم السيرفر المنشور فعلًا وتقرأ رده.
 check_server() {
   find "$apks/apk" -name '*-TEST.apk' | grep -q . || return 0
+  if [ "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" = 24 ]; then
+    # أندرويد 7.0 يعمل بلا سيرفر (شوف serverBase)، فالمطلوب إن التطبيق يفضل مفتوح ومن غير صف التحديث.
+    find_tag open_settings tap && find_tag open_licenses && ! dump | grep -q 'content_sync' && adb shell input keyevent KEYCODE_BACK
+    return
+  fi
   find_tag open_settings tap &&
     { synced || { server_why; false; }; } &&
     adb exec-out screencap -p > "$out/release_server.png" &&
