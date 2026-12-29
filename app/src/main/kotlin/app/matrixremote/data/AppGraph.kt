@@ -69,10 +69,12 @@ class AppGraph(
     val tvs: (Context) -> Flow<TvFound> = ::discoverTvs,
     private val tvFactory: (TvLink, TvIdentity) -> TvClient = TvClient::of,
     contentApi: ContentApi? = BuildConfig.API_BASE.takeIf { it.isNotEmpty() }?.let(::HttpContentApi),
+    /** النسخة التجريبية مفتوحة: تأخذ المحتوى من السيرفر، ولا تبدأ تجربة ولا تسجل الجهاز. */
+    paid: Boolean = true,
 ) {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val stores = Stores(context, scope, storeDir)
-    val access = AccessManager(stores.access, api, store, deviceId(context), BuildConfig.VERSION_CODE, transmitter.hasEmitter(), scope, clock)
+    val access = AccessManager(stores.access, api.takeIf { paid }, store, deviceId(context), BuildConfig.VERSION_CODE, transmitter.hasEmitter(), scope, clock)
 
     val content = ContentManager(stores.content, stores.library, contentApi, scope, BuildConfig.VERSION_CODE, clock)
 

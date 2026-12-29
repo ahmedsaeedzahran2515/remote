@@ -68,10 +68,10 @@ class AppFlowTest {
 
     private val shop = FakeStore()
 
-    private fun newGraph(api: AccessApi? = null, content: FakeContentApi? = null) {
+    private fun newGraph(api: AccessApi? = null, content: FakeContentApi? = null, paid: Boolean = true) {
         val app = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as MatrixApp
         storeDir = "test-" + UUID.randomUUID()
-        graph = AppGraph(app, tx, storeDir, api, shop, contentApi = content)
+        graph = AppGraph(app, tx, storeDir, api, shop, contentApi = content, paid = paid)
         app.replaceGraph(graph)
     }
 
@@ -716,6 +716,21 @@ class AppFlowTest {
     }
 
     /** كل ما ينشره صاحب التطبيق من اللوحة يظهر على الشاشة بلا تحديث للتطبيق. */
+    @Test fun testBuildReadsTheDashboardButNeverLocks() {
+        val content = FakeContentApi().apply { online = false }
+        newGraph(api = FakeApi { error("must not be called") }, content = content, paid = false)
+        assertTrue(!graph.access.enforced)
+        assertEquals(app.matrixremote.access.Access.Open, graph.access.state.value)
+        launch()
+        click("skip")
+        clickFixed("open_settings")
+        click("content_sync")
+        content.online = true
+        click("content_sync")
+        await("content_synced")
+        assertTrue(runBlocking { graph.stores.access.data.first() }.server == null)
+    }
+
     @Test fun dashboardContentReachesTheScreens() {
         val hiddenBrand = graph.library.brands(DeviceKind.TV).first { graph.library.sets(DeviceKind.TV, it).size == 1 }
         val hiddenRemote = graph.library.sets(DeviceKind.TV, hiddenBrand).single().id

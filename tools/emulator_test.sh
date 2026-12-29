@@ -47,9 +47,18 @@ find_tag() {
   return 1
 }
 # && ضرورية: داخل شرط يتعطل set -e، فخطوة فاشلة في النص كانت ستمر بصمت.
+# النسخة التجريبية (بعد R8) تكلم السيرفر المنشور فعلًا وتقرأ رده.
+check_server() {
+  find "$apks/apk" -name '*-TEST.apk' | grep -q . || return 0
+  find_tag open_settings tap &&
+    find_tag content_synced &&
+    adb exec-out screencap -p > "$out/release_server.png" &&
+    adb shell input keyevent KEYCODE_BACK
+}
 check() {
   find_tag no_ir &&           # الـ emulator بلا IR، فلازم تظهر الشاشة المخصصة
     find_tag skip tap &&
+    check_server &&
     find_tag home_scan tap &&
     find_tag kind_RECEIVER tap &&
     find_tag brand_Matrix tap &&

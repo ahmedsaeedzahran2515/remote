@@ -194,6 +194,9 @@
     <string name="share_report">Share report</string>
     <string name="about">Version %1$s</string>
     <string name="test_build">Test build with a temporary signature.</string>
+    <string name="content_sync">Get the latest from the dashboard</string>
+    <string name="content_synced">Last time: %1$s</string>
+    <string name="content_never">Nothing fetched yet. Check your internet and tap here.</string>
     <string name="help_title">The device does not react</string>
     <string name="help_intro">Try these steps in order.</string>
     <string name="help_1_title">1. Check that infrared works</string>

@@ -676,6 +676,16 @@ fun SettingsScreen(app: AppViewModel, access: AccessManager, onBack: () -> Unit,
                 }
             }
         }
+        // للتجربة: يجيب الجديد من اللوحة فورًا بدل انتظار الموعد.
+        if (BuildConfig.TEST_SIGNED && app.hasServer) {
+            val at by app.contentCheckedAt.collectAsStateWithLifecycle()
+            RowItem(
+                stringResource(R.string.content_sync), Modifier.testTag(if (at > 0) "content_synced" else "content_sync"),
+                if (at > 0) stringResource(R.string.content_synced, dateTime(at, s.language))
+                else stringResource(R.string.content_never),
+                R.drawable.ic_info, onClick = app::syncContent,
+            )
+        }
         Note(
             stringResource(R.string.about, BuildConfig.VERSION_NAME) +
                 if (BuildConfig.TEST_SIGNED) "\n" + stringResource(R.string.test_build) else "",

@@ -152,6 +152,7 @@ class ContentManager(
 ) {
     private val json = Json { ignoreUnknownKeys = true }
     private val lock = Mutex()
+    val hasServer = api != null
 
     val state: StateFlow<ContentCache> = cache.data.stateIn(scope, SharingStarted.Eagerly, ContentCache())
     val content: StateFlow<AppContent> = cache.data.map { it.content }.stateIn(scope, SharingStarted.Eagerly, AppContent())

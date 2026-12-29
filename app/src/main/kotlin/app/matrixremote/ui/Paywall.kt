@@ -80,8 +80,12 @@ private fun leftText(ms: Long): String {
     return if (minutes < 60) pluralStringResource(R.plurals.minutes, minutes, minutes.toString()) else pluralStringResource(R.plurals.hours, hours, hours.toString())
 }
 
-private fun date(ms: Long, language: Language): String =
-    DateFormat.getDateInstance(DateFormat.MEDIUM, if (language == Language.AR) Locale.forLanguageTag("ar-EG-u-nu-latn") else Locale.ENGLISH).format(Date(ms))
+private fun locale(language: Language) = if (language == Language.AR) Locale.forLanguageTag("ar-EG-u-nu-latn") else Locale.ENGLISH
+
+private fun date(ms: Long, language: Language): String = DateFormat.getDateInstance(DateFormat.MEDIUM, locale(language)).format(Date(ms))
+
+fun dateTime(ms: Long, language: Language): String =
+    DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT, locale(language)).format(Date(ms))
 
 /** سطر واحد يوصف الحالة، للإعدادات ولشاشة الاشتراك. */
 @Composable

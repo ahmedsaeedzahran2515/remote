@@ -19,12 +19,12 @@ android {
         applicationId = "app.irremote.control"
         minSdk = 24
         targetSdk = 37
-        versionCode = System.getenv("VERSION_CODE")?.toIntOrNull() ?: 5
-        versionName = System.getenv("VERSION_NAME")?.takeIf { it.isNotBlank() } ?: "1.2.0"
+        versionCode = System.getenv("VERSION_CODE")?.toIntOrNull() ?: 6
+        versionName = System.getenv("VERSION_NAME")?.takeIf { it.isNotBlank() } ?: "1.2.1"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        // عنوان السيرفر. بدونه لا يوجد اشتراك ولا تجربة محدودة، ولا يتصل التطبيق بالإنترنت.
-        val api = System.getenv("API_BASE_URL").orEmpty().trim().trimEnd('/')
-        require(api.isEmpty() || Regex("https://[a-z0-9.-]+").matches(api)) { "API_BASE_URL must be https://host" }
+        // عنوان السيرفر، من gradle.properties. النسخة التجريبية تأخذ منه المحتوى فقط، والاشتراك في الموقّعة.
+        val api = (System.getenv("API_BASE_URL")?.takeIf { it.isNotBlank() } ?: providers.gradleProperty("apiBaseUrl").get()).trim().trimEnd('/')
+        require(Regex("https://[a-z0-9.-]+").matches(api)) { "API_BASE_URL must be https://host" }
         buildConfigField("String", "API_BASE", "\"$api\"")
         buildConfigField("boolean", "TEST_SIGNED", (keystorePath == null).toString())
     }
@@ -41,7 +41,11 @@ android {
     }
 
     buildTypes {
-        debug { applicationIdSuffix = ".debug" }
+        debug {
+            applicationIdSuffix = ".debug"
+            // الاختبارات لا تكلم السيرفر الحقيقي.
+            buildConfigField("String", "API_BASE", "\"\"")
+        }
         release {
             isMinifyEnabled = true
             isShrinkResources = true

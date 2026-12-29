@@ -49,6 +49,7 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -78,6 +79,9 @@ class AppViewModel(private val graph: AppGraph) : ViewModel() {
     val data: StateFlow<AppData?> = graph.stores.app.data.stateIn(viewModelScope, SharingStarted.Eagerly, null)
     val codes: StateFlow<LoadedCodes?> get() = graph.codes
     val content: StateFlow<AppContent> get() = graph.content.content
+    val hasServer: Boolean get() = graph.content.hasServer
+    val contentCheckedAt: StateFlow<Long> = graph.content.state.map { it.checkedAt }.stateIn(viewModelScope, SharingStarted.Eagerly, 0L)
+    fun syncContent() { viewModelScope.launch { graph.content.sync() } }
     val scan: StateFlow<ScanData?> = graph.stores.scan.data.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     private val _error = MutableStateFlow<IrErrorKind?>(null)

@@ -57,16 +57,9 @@ jobs:
           SIGNING_STORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           SIGNING_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           SIGNING_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-          # النسخة التجريبية بلا سيرفر، فلا تقفل على من يجربها.
-          API_BASE_URL: ${{ steps.key.outputs.signed == 'true' && vars.API_BASE_URL || '' }}
+          # اختياري: يغلب العنوان المكتوب في gradle.properties.
+          API_BASE_URL: ${{ vars.API_BASE_URL }}
         run: |
-          if [ "${{ steps.key.outputs.signed }}" = "true" ] && [ -z "$API_BASE_URL" ]; then
-            if [ "$GITHUB_REF_TYPE" = "tag" ]; then
-              echo "::error::API_BASE_URL غير مضاف، فالإصدار ده هيطلع مفتوح للكل من غير اشتراك ولا تحكم من اللوحة. أضفه في Variables (شوف docs/SETUP.md)."
-              exit 1
-            fi
-            echo "تنبيه: API_BASE_URL غير مضاف، فالنسخة دي مفتوحة بلا تجربة ولا اشتراك." >> "$GITHUB_STEP_SUMMARY"
-          fi
           ./gradlew :app:assembleRelease :app:bundleRelease :app:assembleDebug :app:assembleDebugAndroidTest
       - name: تسمية الملفات
         run: |

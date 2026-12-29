@@ -194,6 +194,9 @@
     <string name="share_report">شارك التقرير</string>
     <string name="about">الإصدار %1$s</string>
     <string name="test_build">نسخة تجريبية بتوقيع مؤقت.</string>
+    <string name="content_sync">هات الجديد من اللوحة</string>
+    <string name="content_synced">آخر مرة: %1$s</string>
+    <string name="content_never">لسه مجابش حاجة. اتأكد من النت واضغط هنا.</string>
     <string name="help_title">الجهاز مش بيستجيب</string>
     <string name="help_intro">جرّب الخطوات دي بالترتيب.</string>
     <string name="help_1_title">1. اتأكد إن الأشعة شغالة</string>
